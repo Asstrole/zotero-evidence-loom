@@ -601,13 +601,27 @@
         _loomWin = null;
       }
     }
+    if (typeof Services !== "undefined" && Services.wm && typeof Services.wm.getMostRecentWindow === "function") {
+      const existing = Services.wm.getMostRecentWindow("zel-loom-window");
+      if (existing && !isDeadWin(existing)) {
+        _loomWin = existing;
+        try {
+          existing.focus();
+          if (existing.EvidenceLoomUI && typeof existing.EvidenceLoomUI.applyLaunchRequest === "function") {
+            existing.EvidenceLoomUI.applyLaunchRequest(o);
+          }
+          return existing;
+        } catch (_) {
+          _loomWin = null;
+        }
+      }
+    }
     const hostWin = o.parentWin || (typeof Zotero !== "undefined" && Zotero.getMainWindow && Zotero.getMainWindow()) || null;
     if (!hostWin || typeof hostWin.openDialog !== "function") return null;
-    const url = (typeof rootURI === "string" ? rootURI : "chrome://evidence-loom/") + "content/loom-window.xhtml";
     _loomWin = hostWin.openDialog(
-      url,
+      "chrome://evidence-loom/content/loom-window.xhtml",
       "zel-loom-window",
-      "chrome, resizable, scrollbars=yes, centerscreen, width=1200, height=800",
+      "chrome,dialog=no,resizable=yes,centerscreen,width=1200,height=800",
       o
     );
     return _loomWin;
@@ -910,7 +924,7 @@
             Zotero?.AporiaPipelineGuideZotero;
           if (pgz && typeof pgz.bindF4DoctorShortcut === "function" && win?.document) {
             pgz.bindF4DoctorShortcut(win, win.document, {
-              cssUri: (typeof rootURI === "string" ? rootURI : "chrome://evidence-loom/") + "content/pipeline-guide-zotero.css",
+              cssUri: "chrome://evidence-loom/content/pipeline-guide-zotero.css",
               stageId: "l35",
               sourcePluginId: "zotero-evidence-loom@asstrole",
               sourcePluginName: "Evidence Loom (Zotero)",
