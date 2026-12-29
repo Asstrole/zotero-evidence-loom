@@ -1,0 +1,59 @@
+<vbox id="zel-prefpane" onload="window.EvidenceLoomPrefs &amp;&amp; window.EvidenceLoomPrefs.init()"
+      xmlns="http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul"
+      xmlns:html="http://www.w3.org/1999/xhtml">
+
+  <html:div class="zel-brand-row">
+    <html:img src="chrome://evidence-loom/content/icons/logo-bento.svg" width="76" height="46" alt="" class="zel-logo-graphic"/>
+    <html:h2>Evidence Loom</html:h2>
+    <html:button id="zel-pref-aa-btn" type="button" class="zel-aa-btn" title="Aporia Atelier — Open Suite Menu or Command Center">
+      <html:img src="chrome://evidence-loom/content/icons/aporia-atelier.svg" width="15" height="15" alt=""/>
+      <html:span>Aporia Atelier</html:span>
+    </html:button>
+    <html:button id="zel-pref-aa-seal" type="button" class="zel-aa-corner-seal" title="Aporia Atelier — Open Suite Menu or Command Center" onclick="var b=document.getElementById('zel-pref-aa-btn');if(b)b.click();">
+      <html:img src="chrome://evidence-loom/content/icons/aporia-atelier.svg" width="22" height="22" alt=""/>
+    </html:button>
+  </html:div>
+
+  <html:div class="zel-suite-strip">
+    <html:div id="zel-suite-pills" class="zel-suite-pills"></html:div>
+    <html:div class="zel-row">
+      <button id="zel-pref-open-studio" label="Open Evidence Loom"/>
+      <button id="zel-pref-open-demo" label="Try 5-Format Compiler &amp; Rebuttal Demo ($0.00)"/>
+    </html:div>
+  </html:div>
+
+  <groupbox>
+    <label><html:h2>Pure-JS Manuscript Compiler &amp; Zotero Word Fields</html:h2></label>
+    <html:div class="zel-privacy">
+      Evidence Loom compiles Word <html:code>.docx</html:code>, LaTeX <html:code>.tex</html:code>, Quarto <html:code>.qmd</html:code>, Typst <html:code>.typ</html:code>, BibTeX <html:code>.bib</html:code>, and Clean Markdown <html:code>.md</html:code> <html:strong>100% locally offline</html:strong> with zero Pandoc CLI dependency and fail-closed IRB Pseudonym Shield scrubbing.
+    </html:div>
+    <html:div class="zel-row">
+      <label value="Default citation &amp; bibliography style:"/>
+      <html:select id="zel-pref-style">
+        <html:option value="apa7">APA 7th Edition</html:option>
+        <html:option value="chicago">Chicago Author-Date</html:option>
+        <html:option value="mla9">MLA 9th Edition</html:option>
+        <html:option value="ieee">IEEE Numbered</html:option>
+      </html:select>
+    </html:div>
+    <html:div class="zel-row">
+      <html:label><html:input id="zel-pref-zot-fields" type="checkbox"/> Embed live Zotero Word plugin fields (<html:code>ADDIN ZOTERO_ITEM CSL_CITATION</html:code>) in <html:code>.docx</html:code> exports</html:label>
+    </html:div>
+    <html:div class="zel-row">
+      <html:label><html:input id="zel-pref-comments" type="checkbox"/> Include inline annotations &amp; gate summary as Word margin comments (<html:code>word/comments.xml</html:code>)</html:label>
+    </html:div>
+  </groupbox>
+
+  <groupbox>
+    <label><html:h2>Pre-Submission Provenance Gate &amp; Zotero Notes</html:h2></label>
+    <html:div class="zel-row">
+      <label value="Minimum Pre-Submission Gate score (0–100):"/>
+      <html:input id="zel-pref-gate-score" type="number" min="0" max="100" style="width: 5.5em;"/>
+      <label value="Saved draft Zotero note tag:"/>
+      <html:input id="zel-pref-note-tag" type="text" style="width: 14em;"/>
+    </html:div>
+    <html:div class="zel-row">
+      <html:label><html:input id="zel-pref-consolidate" type="checkbox"/> Consolidate context-menu items under <html:strong>Aporia Atelier Suite</html:strong> when Taxonomy Triage is active</html:label>
+    </html:div>
+  </groupbox>
+</vbox>

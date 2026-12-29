@@ -1,0 +1,7 @@
+# Changelog
+
+## [1.0.0] - 2026-12-29
+
+- Initial Zotero 7–11 parity release of **Evidence Loom (`L3.5 Manuscript & R&R Studio`)**:
+  - Full 5-tab standalone Studio (`Outline Loom`, `Evidence Meters`, `Compiler & Export`, `Pre-Submission Gate`, and `R&R Rebuttal`) sharing byte-identical `loom-core.js`, `irb-shield-core.js`, `pipeline-guide-core.js`, and `pipeline-guide-zotero.js` engines with Obsidian.
+  - Native Zotero PDF annotation, child note, and Qualitative Studio `Send to Evidence Loom` ingestion, `✨ Auto-Weave`, Epistemic Readiness & Shannon/Simpson $N_{\text{eff}}$ SVG meters, 5-format pure-JS `.docx` (with live Zotero `ADDIN ZOTERO_ITEM CSL_CITATION` Word fields) / `.tex` / `.qmd` / `.typ` / `.md` compiler, `.docx` Advisor & Reviewer comment importers, fail-closed IRB Pseudonym Shield scrubbing, `Study Chronicle` `L3.5` live telemetry, and 6-tab Dark/Light SVG Visual Studio Guide.
