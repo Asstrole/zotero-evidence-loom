@@ -472,6 +472,38 @@
     };
   }
 
+  let _cachedLoomChronicleReport = null;
+
+  function buildChronicleReportFromWorkspace(ws) {
+    const safeWs = ws && typeof ws === "object" ? ws : {};
+    const items = Array.isArray(safeWs.items) ? safeWs.items : [];
+    const sections = (safeWs.outline && Array.isArray(safeWs.outline.sections)) ? safeWs.outline.sections : [];
+    const wovenCount = sections.reduce((acc, s) => acc + ((s.itemIds && s.itemIds.length) || 0), 0);
+    const meters = loomCore ? loomCore.computeEpistemicMeters(items, {}) : { readinessScore: 0 };
+    const hasActivity = items.length > 0 || wovenCount > 0 || Boolean(safeWs.rebuttalCards && safeWs.rebuttalCards.length > 0);
+    const report = {
+      level: "L3.5",
+      pluginId: PLUGIN_ID,
+      pluginName: "Evidence Loom (Zotero)",
+      hasRun: hasActivity,
+      hasActivity,
+      headline: `${sections.length} sections · ${wovenCount}/${items.length} cards woven · Readiness ${meters.readinessScore || 0}/100`,
+      summary: `${sections.length} sections · ${wovenCount}/${items.length} cards woven · Readiness ${meters.readinessScore || 0}/100`,
+      metrics: {
+        sectionCount: sections.length,
+        evidenceCards: items.length,
+        wovenCards: wovenCount,
+        readinessScore: meters.readinessScore || 0,
+        rebuttalCards: (safeWs.rebuttalCards || []).length,
+      },
+    };
+    _cachedLoomChronicleReport = report;
+    try {
+      setPref("chronicleReportJson", JSON.stringify(report));
+    } catch (_) {}
+    return report;
+  }
+
   async function loadWorkspace() {
     await refreshIrbFallbackCache();
     if (_workspaceCache) return _workspaceCache;
@@ -486,17 +518,20 @@
             if (Array.isArray(_workspaceCache.items) && loomCore) {
               _workspaceCache.items = _workspaceCache.items.map((x) => loomCore.normalizeEvidenceItem(x));
             }
+            buildChronicleReportFromWorkspace(_workspaceCache);
             return _workspaceCache;
           }
         }
       } catch (_) {}
     }
     _workspaceCache = createEmptyWorkspace();
+    buildChronicleReportFromWorkspace(_workspaceCache);
     return _workspaceCache;
   }
 
   async function saveWorkspace(ws) {
     _workspaceCache = Object.assign(createEmptyWorkspace(), ws || {});
+    buildChronicleReportFromWorkspace(_workspaceCache);
     const fp = getProfileFilePath(WORKSPACE_FILENAME);
     if (fp && typeof IOUtils !== "undefined" && typeof IOUtils.writeUTF8 === "function") {
       try {
@@ -521,7 +556,16 @@
       if (col && typeof col.getChildItems === "function") rawItems = col.getChildItems(false) || [];
     }
     if (!rawItems.length && typeof Zotero.Items.getAll === "function") {
-      const libID = (zp && zp.getSelectedLibraryID && zp.getSelectedLibraryID()) || Zotero.Libraries.userLibraryID || 1;
+      let libID = (Zotero.Libraries && Zotero.Libraries.userLibraryID) || 1;
+      try {
+        if (zp && typeof zp.getSelectedLibraryIDs === "function") {
+          const ids = zp.getSelectedLibraryIDs();
+          if (Array.isArray(ids) && ids[0]) libID = ids[0];
+        } else if (zp && typeof zp.getSelectedLibraryID === "function") {
+          const singleId = zp.getSelectedLibraryID();
+          if (singleId) libID = singleId;
+        }
+      } catch (_) {}
       try {
         rawItems = (await Zotero.Items.getAll(libID, false, false)) || [];
       } catch (_) {}
@@ -628,31 +672,29 @@
     return { ok: false, error: "Install or enable Citation Provenance (L4) in Zotero to run live quote verification." };
   }
 
-  async function getChronicleLevelReport() {
+  function getChronicleLevelReport() {
+    if (_workspaceCache) return buildChronicleReportFromWorkspace(_workspaceCache);
+    if (_cachedLoomChronicleReport) return _cachedLoomChronicleReport;
     try {
-      const ws = await loadWorkspace();
-      const items = Array.isArray(ws.items) ? ws.items : [];
-      const sections = (ws.outline && Array.isArray(ws.outline.sections)) ? ws.outline.sections : [];
-      const wovenCount = sections.reduce((acc, s) => acc + ((s.itemIds && s.itemIds.length) || 0), 0);
-      const meters = loomCore ? loomCore.computeEpistemicMeters(items, {}) : { readinessScore: 0 };
-      const hasActivity = items.length > 0 || wovenCount > 0 || (ws.rebuttalCards && ws.rebuttalCards.length > 0);
-      return {
-        level: "L3.5",
-        pluginId: PLUGIN_ID,
-        pluginName: "Evidence Loom (Zotero)",
-        hasActivity,
-        summary: `${sections.length} sections · ${wovenCount}/${items.length} cards woven · Readiness ${meters.readinessScore || 0}/100`,
-        metrics: {
-          sectionCount: sections.length,
-          evidenceCards: items.length,
-          wovenCards: wovenCount,
-          readinessScore: meters.readinessScore || 0,
-          rebuttalCards: (ws.rebuttalCards || []).length,
-        },
-      };
-    } catch (_) {
-      return { level: "L3.5", pluginId: PLUGIN_ID, hasActivity: false, metrics: {} };
-    }
+      const raw = String(getPref("chronicleReportJson", "") || "");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          _cachedLoomChronicleReport = parsed;
+          return parsed;
+        }
+      }
+    } catch (_) {}
+    return {
+      level: "L3.5",
+      pluginId: PLUGIN_ID,
+      pluginName: "Evidence Loom (Zotero)",
+      hasRun: false,
+      hasActivity: false,
+      headline: "Open Evidence Loom in Zotero to weave cited evidence cards",
+      summary: "Open Evidence Loom in Zotero to weave cited evidence cards",
+      metrics: {},
+    };
   }
 
   // ── 3. Window, Preferences, Menus & ResearcherSuiteRegistry ──────────────
@@ -750,7 +792,16 @@
     const key = km[1].toUpperCase();
     const zp = Zotero.getActiveZoteroPane && Zotero.getActiveZoteroPane();
     const candidateLibs = [];
-    const activeLib = (zp && zp.getSelectedLibraryID && zp.getSelectedLibraryID()) || (Zotero.Libraries && Zotero.Libraries.userLibraryID) || 1;
+    let activeLib = (Zotero.Libraries && Zotero.Libraries.userLibraryID) || 1;
+    try {
+      if (zp && typeof zp.getSelectedLibraryIDs === "function") {
+        const ids = zp.getSelectedLibraryIDs();
+        if (Array.isArray(ids) && ids[0]) activeLib = ids[0];
+      } else if (zp && typeof zp.getSelectedLibraryID === "function") {
+        const singleId = zp.getSelectedLibraryID();
+        if (singleId) activeLib = singleId;
+      }
+    } catch (_) {}
     candidateLibs.push(activeLib);
     if (Zotero.Libraries && Zotero.Libraries.userLibraryID && !candidateLibs.includes(Zotero.Libraries.userLibraryID)) {
       candidateLibs.push(Zotero.Libraries.userLibraryID);
