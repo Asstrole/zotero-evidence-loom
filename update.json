@@ -5,7 +5,7 @@
         {
           "version": "1.0.0",
           "update_link": "https://github.com/Asstrole/zotero-evidence-loom/releases/download/v1.0.0/zotero-evidence-loom.xpi",
-          "update_hash": "sha512:cf1c1b764b7e412c835f539746839582329cd5a8f95caed3c46bc74d7274df94c45d58a70325dc29bc23ea61d2b96d6f0dd6103667f017ef6103745818ba3efa",
+          "update_hash": "sha512:dbbf6822f61410678f860fb58236b6d9f6dac8d5122b22cf004a26ff03ba6253b5941bfb206055e4bc69831fef21826fbc0b8ef24f853e1de2fd5bcd3fd006ac",
           "applications": {
             "zotero": {
               "strict_min_version": "6.999",
