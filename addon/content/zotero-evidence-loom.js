@@ -124,6 +124,25 @@
       .trim();
   }
 
+  function extractReferencedNoteKey(input) {
+    const parts = Array.isArray(input) ? input : [input];
+    const patterns = [
+      /^znote-([A-Z0-9]{8})$/i,
+      /(?:^|[#/\s])zotero\/note\/(?:u|\d+)\/([A-Z0-9]{8})(?:$|[^A-Z0-9])/i,
+      /zotero:\/\/note\/(?:u|library|groups\/\d+)\/(?:items\/)?([A-Z0-9]{8})(?:$|[^A-Z0-9])/i,
+      /[?&]note=([A-Z0-9]{8})(?:$|[^A-Z0-9])/i,
+    ];
+    for (let i = 0; i < parts.length; i++) {
+      const s = String(parts[i] || "");
+      if (!s) continue;
+      for (let p = 0; p < patterns.length; p++) {
+        const m = patterns[p].exec(s);
+        if (m && m[1]) return m[1].toUpperCase();
+      }
+    }
+    return "";
+  }
+
   function validateDocxBytes(bytes) {
     if (!loomCore || typeof loomCore.parseZipEntries !== "function") {
       return { valid: false, error: "LoomCore ZIP reader unavailable." };
@@ -148,17 +167,48 @@
    * Harvests normalized Evidence Loom cards directly from an array of Zotero items
    * (PDF annotations, child synthesis notes, and bibliographic abstracts).
    */
-  function harvestEvidenceFromZoteroItems(rawItems) {
+  function harvestEvidenceFromZoteroItems(rawItems, opts) {
     if (!loomCore) return [];
+    const o = opts && typeof opts === "object" ? opts : {};
+    const includeAbstractFallback = o.includeAbstractFallback !== false;
     const list = Array.isArray(rawItems) ? rawItems : [];
     const cards = [];
+    const seenNoteKeys = new Set();
 
     for (let i = 0; i < list.length; i++) {
       const it = list[i];
       if (!it || it.deleted) continue;
       const isNote = (typeof it.isNote === "function" && it.isNote()) || it.itemType === "note";
       const isAtt = (typeof it.isAttachment === "function" && it.isAttachment()) || it.itemType === "attachment";
-      if (isNote || isAtt) continue;
+      if (isAtt) continue;
+      if (isNote) {
+        if (it.parentID) continue;
+        const nKey = String(it.key || i);
+        if (seenNoteKeys.has(nKey)) continue;
+        seenNoteKeys.add(nKey);
+        const rawHtml = typeof it.getNote === "function" ? it.getNote() : String(it.html || it.note || "");
+        const plain = stripNoteHtml(rawHtml);
+        if (plain.length < 24) continue;
+        const noteTitle = (typeof it.getNoteTitle === "function" && it.getNoteTitle()) || "Standalone Zotero Note";
+        cards.push(
+          loomCore.normalizeEvidenceItem({
+            id: `znote-${nKey}`,
+            kind: "note-claim",
+            citekey: `note_${String(nKey).toLowerCase()}`,
+            authors: [{ family: "Zotero Note", given: "" }],
+            year: new Date().getFullYear(),
+            workTitle: noteTitle,
+            slot: 5,
+            stance: "supporting",
+            page: "",
+            text: plain.slice(0, 420),
+            auditStatus: "pass",
+            zoteroItemKey: it.key || "",
+            sourcePath: `zotero://note/library/items/${nKey}`,
+          })
+        );
+        continue;
+      }
 
       const citekey = extractCitekeyFromItem(it);
       const authors = extractAuthorsFromItem(it);
@@ -171,9 +221,23 @@
       const pages = safeGetField(it, "pages");
       const doi = safeGetField(it, "DOI") || safeGetField(it, "doi");
       const lab = (authors[0] && authors[0].family) ? `${authors[0].family} Lab` : citekey;
-      const zoteroUri = `http://zotero.org/users/local/items/${it.key || i}`;
 
       let itemProducedCard = false;
+
+      // Collect Child Notes & Attachments up front so both PDF cards & Note cards cross-link
+      const noteList = [];
+      if (typeof it.getNotes === "function" && typeof Zotero !== "undefined" && Zotero.Items) {
+        try {
+          const nIds = it.getNotes() || [];
+          for (let n = 0; n < nIds.length; n++) {
+            const nObj = typeof nIds[n] === "object" ? nIds[n] : Zotero.Items.get(nIds[n]);
+            if (nObj && !nObj.deleted) noteList.push(nObj);
+          }
+        } catch (_) {}
+      } else if (Array.isArray(it.childNotes)) {
+        noteList.push(...it.childNotes.filter((n) => n && !n.deleted));
+      }
+      const primaryNoteKey = (noteList[0] && noteList[0].key) || "";
 
       // 1. PDF Annotations
       const attList = [];
@@ -188,6 +252,14 @@
       } else if (Array.isArray(it.attachments)) {
         attList.push(...it.attachments.filter((a) => a && !a.deleted));
       }
+      let firstPdfKey = "";
+      for (let a = 0; a < attList.length; a++) {
+        const cand = attList[a];
+        const ct = String(cand.attachmentContentType || safeGetField(cand, "contentType") || "").toLowerCase();
+        if (!firstPdfKey && cand.key && (ct.includes("pdf") || typeof cand.getAnnotations === "function")) {
+          firstPdfKey = cand.key;
+        }
+      }
 
       for (let a = 0; a < attList.length; a++) {
         const att = attList[a];
@@ -201,6 +273,9 @@
             if (!text) continue;
             const slot = mapHexToSlot(ann.annotationColor);
             const page = String(ann.annotationPageLabel || "1");
+            const cmt = String(ann.annotationComment || "").trim();
+            const linkedNoteKey = extractReferencedNoteKey(cmt) || primaryNoteKey;
+            const noteParam = linkedNoteKey ? `&note=${encodeURIComponent(linkedNoteKey)}` : "";
             cards.push(
               loomCore.normalizeEvidenceItem({
                 id: `zann-${ann.key || `${it.key || i}-${k}`}`,
@@ -219,10 +294,10 @@
                 stance: mapSlotToStance(slot),
                 page,
                 text,
-                comment: String(ann.annotationComment || "").trim(),
+                comment: cmt,
                 auditStatus: "pass",
-                zoteroUri,
-                sourcePath: `zotero://open-pdf/library/items/${att.key || "PDF"}?page=${encodeURIComponent(page)}&annotation=${encodeURIComponent(ann.key || "")}`,
+                zoteroItemKey: it.key || "",
+                sourcePath: `zotero://open-pdf/library/items/${att.key || "PDF"}?page=${encodeURIComponent(page)}&annotation=${encodeURIComponent(ann.key || "")}${noteParam}`,
               })
             );
             itemProducedCard = true;
@@ -231,27 +306,17 @@
       }
 
       // 2. Child Notes
-      const noteList = [];
-      if (typeof it.getNotes === "function" && typeof Zotero !== "undefined" && Zotero.Items) {
-        try {
-          const nIds = it.getNotes() || [];
-          for (let n = 0; n < nIds.length; n++) {
-            const nObj = typeof nIds[n] === "object" ? nIds[n] : Zotero.Items.get(nIds[n]);
-            if (nObj && !nObj.deleted) noteList.push(nObj);
-          }
-        } catch (_) {}
-      } else if (Array.isArray(it.childNotes)) {
-        noteList.push(...it.childNotes.filter((n) => n && !n.deleted));
-      }
-
       for (let n = 0; n < noteList.length; n++) {
         const nObj = noteList[n];
+        if (nObj.key) seenNoteKeys.add(String(nObj.key));
         const rawHtml = typeof nObj.getNote === "function" ? nObj.getNote() : String(nObj.html || nObj.note || "");
         const plain = stripNoteHtml(rawHtml);
         if (plain.length < 24) continue;
+        const nKey = nObj.key || `${it.key || i}-${n}`;
+        const pdfQuery = firstPdfKey ? `?pdf=${encodeURIComponent(firstPdfKey)}` : "";
         cards.push(
           loomCore.normalizeEvidenceItem({
-            id: `znote-${nObj.key || `${it.key || i}-${n}`}`,
+            id: `znote-${nKey}`,
             kind: "quote",
             citekey,
             authors,
@@ -268,16 +333,17 @@
             page: "",
             text: plain.slice(0, 420),
             auditStatus: "pass",
-            zoteroUri,
-            sourcePath: `zotero://select/library/items/${nObj.key || it.key || i}`,
+            zoteroItemKey: it.key || "",
+            sourcePath: `zotero://note/library/items/${nKey}${pdfQuery}`,
           })
         );
         itemProducedCard = true;
       }
 
-      // 3. Fallback to Item Abstract
+      // 3. Fallback to Item Abstract (when enabled for scoped collections / selections / explicit full-library opt-in)
       const abs = safeGetField(it, "abstractNote") || safeGetField(it, "abstract");
-      if (!itemProducedCard && abs.trim().length >= 24) {
+      if (includeAbstractFallback && !itemProducedCard && abs.trim().length >= 24) {
+        const pdfQuery = firstPdfKey ? `?pdf=${encodeURIComponent(firstPdfKey)}` : "";
         cards.push(
           loomCore.normalizeEvidenceItem({
             id: `zabs-${it.key || i}`,
@@ -297,8 +363,8 @@
             page: "",
             text: abs.trim().slice(0, 420),
             auditStatus: "pass",
-            zoteroUri,
-            sourcePath: `zotero://select/library/items/${it.key || i}`,
+            zoteroItemKey: it.key || "",
+            sourcePath: `zotero://select/library/items/${it.key || i}${pdfQuery}`,
           })
         );
       }
@@ -434,7 +500,9 @@
     const fp = getProfileFilePath(WORKSPACE_FILENAME);
     if (fp && typeof IOUtils !== "undefined" && typeof IOUtils.writeUTF8 === "function") {
       try {
-        await IOUtils.writeUTF8(fp, JSON.stringify(_workspaceCache, null, 2));
+        const itemCount = Array.isArray(_workspaceCache.items) ? _workspaceCache.items.length : 0;
+        const payload = itemCount > 400 ? JSON.stringify(_workspaceCache) : JSON.stringify(_workspaceCache, null, 2);
+        await IOUtils.writeUTF8(fp, payload);
       } catch (_) {}
     }
     return _workspaceCache;
@@ -443,11 +511,12 @@
   async function harvestLibraryEvidence(opts) {
     const o = opts && typeof opts === "object" ? opts : {};
     if (typeof Zotero === "undefined" || !Zotero.Items) return [];
+    const scopeMode = String(o.scopeMode || "notes-highlights");
     const zp = typeof Zotero.getActiveZoteroPane === "function" ? Zotero.getActiveZoteroPane() : null;
     let rawItems = [];
-    if (o.scopeMode === "selection" && zp && typeof zp.getSelectedItems === "function") {
+    if (scopeMode === "selection" && zp && typeof zp.getSelectedItems === "function") {
       rawItems = zp.getSelectedItems() || [];
-    } else if (o.scopeMode === "collection" && zp && typeof zp.getSelectedCollection === "function") {
+    } else if (scopeMode === "collection" && zp && typeof zp.getSelectedCollection === "function") {
       const col = zp.getSelectedCollection();
       if (col && typeof col.getChildItems === "function") rawItems = col.getChildItems(false) || [];
     }
@@ -457,9 +526,23 @@
         rawItems = (await Zotero.Items.getAll(libID, false, false)) || [];
       } catch (_) {}
     }
-    const harvested = harvestEvidenceFromZoteroItems(rawItems);
+    const includeAbstractFallback =
+      o.includeAbstractFallback !== undefined
+        ? Boolean(o.includeAbstractFallback)
+        : scopeMode === "selection" || scopeMode === "collection" || scopeMode === "full-library";
+    const harvested = harvestEvidenceFromZoteroItems(rawItems, { includeAbstractFallback });
     const ws = await loadWorkspace();
-    const byId = new Map((ws.items || []).map((it) => [it.id, it]));
+    const assignedIds = new Set();
+    for (const sec of (ws.outline && ws.outline.sections) || []) {
+      for (const id of sec.itemIds || []) assignedIds.add(id);
+    }
+    const existingList = (ws.items || []).filter((it) => {
+      if (!includeAbstractFallback && String(it.id || "").startsWith("zabs-") && !assignedIds.has(it.id)) {
+        return false;
+      }
+      return true;
+    });
+    const byId = new Map(existingList.map((it) => [it.id, it]));
     for (let i = 0; i < harvested.length; i++) {
       byId.set(harvested[i].id, harvested[i]);
     }
@@ -641,6 +724,342 @@
         Zotero.Utilities.Internal.openPreferences(_prefPaneID || (addonID || "zotero-evidence-loom@asstrole"));
       }
     } catch (_) {}
+  }
+
+  function resolveZoteroItemByKeyOrId(keyOrId) {
+    if (!keyOrId || typeof Zotero === "undefined" || !Zotero.Items) return null;
+    if (typeof keyOrId === "number" && Number.isFinite(keyOrId)) {
+      try {
+        const direct = Zotero.Items.get(keyOrId);
+        if (direct && !direct.deleted) return direct;
+      } catch (_) {}
+    }
+    const raw = String(keyOrId || "").trim();
+    if (/^\d+$/.test(raw)) {
+      try {
+        const byNum = Zotero.Items.get(Number(raw));
+        if (byNum && !byNum.deleted) return byNum;
+      } catch (_) {}
+    }
+    const km =
+      /^znote-([A-Z0-9]{8})$/i.exec(raw) ||
+      /^zabs-([A-Z0-9]{8})$/i.exec(raw) ||
+      /^([A-Z0-9]{8})$/i.exec(raw) ||
+      /items\/([A-Z0-9]{8})/i.exec(raw);
+    if (!km || typeof Zotero.Items.getIDFromLibraryAndKey !== "function") return null;
+    const key = km[1].toUpperCase();
+    const zp = Zotero.getActiveZoteroPane && Zotero.getActiveZoteroPane();
+    const candidateLibs = [];
+    const activeLib = (zp && zp.getSelectedLibraryID && zp.getSelectedLibraryID()) || (Zotero.Libraries && Zotero.Libraries.userLibraryID) || 1;
+    candidateLibs.push(activeLib);
+    if (Zotero.Libraries && Zotero.Libraries.userLibraryID && !candidateLibs.includes(Zotero.Libraries.userLibraryID)) {
+      candidateLibs.push(Zotero.Libraries.userLibraryID);
+    }
+    if (Zotero.Libraries && typeof Zotero.Libraries.getAll === "function") {
+      try {
+        for (const lib of Zotero.Libraries.getAll() || []) {
+          const lid = lib && (lib.libraryID || lib.id);
+          if (lid && !candidateLibs.includes(lid)) candidateLibs.push(lid);
+        }
+      } catch (_) {}
+    }
+    for (let i = 0; i < candidateLibs.length; i++) {
+      try {
+        const id = Zotero.Items.getIDFromLibraryAndKey(candidateLibs[i], key);
+        if (id) {
+          const item = Zotero.Items.get(id);
+          if (item && !item.deleted) return item;
+        }
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  function highlightExcerptInNoteEditor(editorInstance, excerptText) {
+    const raw = String(excerptText || "").replace(/\s+/g, " ").trim();
+    if (!editorInstance || raw.length < 6) return;
+    const candidates = [
+      raw.slice(0, 64),
+      raw.slice(0, 36),
+      raw.split(/[.!?;—–]/)[0].trim().slice(0, 48),
+    ].filter((s) => s && s.length >= 6);
+    if (!candidates.length) return;
+    const attempt = () => {
+      try {
+        const iw = editorInstance._iframeWindow;
+        if (!iw || typeof iw.find !== "function" || !iw.document || !iw.document.body) return false;
+        const sel = iw.getSelection && iw.getSelection();
+        if (sel && sel.removeAllRanges) sel.removeAllRanges();
+        for (let i = 0; i < candidates.length; i++) {
+          if (iw.find(candidates[i], false, false, true, false, false, false)) {
+            const s2 = iw.getSelection && iw.getSelection();
+            const anchorEl = s2 && s2.anchorNode && (s2.anchorNode.nodeType === 1 ? s2.anchorNode : s2.anchorNode.parentElement);
+            if (anchorEl && typeof anchorEl.scrollIntoView === "function") {
+              anchorEl.scrollIntoView({ block: "center", behavior: "auto" });
+            }
+            return true;
+          }
+        }
+      } catch (_) {}
+      return false;
+    };
+    const p = editorInstance._initPromise ? Promise.resolve(editorInstance._initPromise) : Promise.resolve();
+    p.then(() => {
+      if (!attempt()) {
+        const hostWin = editorInstance._window || (typeof Zotero !== "undefined" && Zotero.getMainWindow && Zotero.getMainWindow());
+        if (hostWin && typeof hostWin.setTimeout === "function") {
+          hostWin.setTimeout(attempt, 180);
+        }
+      }
+    }).catch(() => {});
+  }
+
+  /**
+   * Resolves available Zotero Note & PDF targets for an Evidence Loom card (works on both
+   * newly harvested cards and legacy workspace cards without re-harvesting).
+   */
+  function inspectCardZoteroTargets(card) {
+    const out = { noteKey: "", pdfUri: "", itemKey: "" };
+    if (!card || typeof card !== "object") return out;
+    const sp = String(card.sourcePath || "").trim();
+    const cid = String(card.id || "").trim();
+    out.noteKey = extractReferencedNoteKey([cid, sp, card.comment]);
+
+    if (sp.startsWith("zotero://open-pdf/")) {
+      out.pdfUri = sp;
+    } else {
+      const pdfM = /[?&]pdf=([A-Z0-9]{8})/i.exec(sp);
+      if (pdfM) {
+        out.pdfUri = `zotero://open-pdf/library/items/${pdfM[1].toUpperCase()}${card.page ? `?page=${encodeURIComponent(card.page)}` : ""}`;
+      }
+    }
+    if (card.zoteroItemKey) out.itemKey = String(card.zoteroItemKey).toUpperCase();
+
+    if (typeof Zotero !== "undefined" && Zotero.Items) {
+      const probe = resolveZoteroItemByKeyOrId(out.noteKey || sp || card.zoteroItemKey || cid);
+      if (probe) {
+        if (typeof probe.isNote === "function" && probe.isNote()) {
+          out.noteKey = out.noteKey || probe.key || "";
+          if (!out.pdfUri && probe.parentID) {
+            const par = resolveZoteroItemByKeyOrId(probe.parentID);
+            if (par) {
+              out.itemKey = out.itemKey || par.key || "";
+              const attIds = typeof par.getAttachments === "function" ? (par.getAttachments() || []) : [];
+              for (let a = 0; a < attIds.length; a++) {
+                const att = resolveZoteroItemByKeyOrId(attIds[a]);
+                if (att && att.key && String(att.attachmentContentType || "").toLowerCase().includes("pdf")) {
+                  out.pdfUri = `zotero://open-pdf/library/items/${att.key}${card.page ? `?page=${encodeURIComponent(card.page)}` : ""}`;
+                  break;
+                }
+              }
+            }
+          }
+        } else {
+          const par = (typeof probe.isAttachment === "function" && probe.isAttachment() && probe.parentID)
+            ? resolveZoteroItemByKeyOrId(probe.parentID)
+            : probe;
+          if (par) {
+            out.itemKey = out.itemKey || par.key || "";
+            if (!out.noteKey && typeof par.getNotes === "function") {
+              const nIds = par.getNotes() || [];
+              for (let n = 0; n < nIds.length; n++) {
+                const nObj = resolveZoteroItemByKeyOrId(nIds[n]);
+                if (nObj && (typeof nObj.isNote !== "function" || nObj.isNote())) {
+                  out.noteKey = nObj.key || "";
+                  break;
+                }
+              }
+            }
+            if (!out.pdfUri && typeof par.getAttachments === "function") {
+              const attIds = par.getAttachments() || [];
+              for (let a = 0; a < attIds.length; a++) {
+                const att = resolveZoteroItemByKeyOrId(attIds[a]);
+                if (att && att.key && String(att.attachmentContentType || "").toLowerCase().includes("pdf")) {
+                  out.pdfUri = `zotero://open-pdf/library/items/${att.key}${card.page ? `?page=${encodeURIComponent(card.page)}` : ""}`;
+                  break;
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  async function openZoteroNote(target, opts) {
+    const o = opts && typeof opts === "object" ? opts : {};
+    if (typeof Zotero === "undefined") return false;
+    const openInWindow = Boolean(o.openInWindow);
+    const excerptText = String(o.excerptText || (typeof target === "object" && target.text) || "");
+
+    let noteItem = null;
+    if (typeof target === "object") {
+      const info = inspectCardZoteroTargets(target);
+      if (info.noteKey) noteItem = resolveZoteroItemByKeyOrId(info.noteKey);
+      if (!noteItem && target.key) noteItem = resolveZoteroItemByKeyOrId(target.key);
+    } else {
+      const cand = resolveZoteroItemByKeyOrId(extractReferencedNoteKey(target) || target);
+      if (cand && typeof cand.isNote === "function" && cand.isNote()) noteItem = cand;
+      else if (cand && typeof cand.getNotes === "function") {
+        const nIds = cand.getNotes() || [];
+        if (nIds.length) noteItem = resolveZoteroItemByKeyOrId(nIds[0]);
+      }
+    }
+
+    const mainWin = Zotero.getMainWindow && Zotero.getMainWindow();
+    const zp = Zotero.getActiveZoteroPane && Zotero.getActiveZoteroPane();
+    if (!noteItem || (typeof noteItem.isNote === "function" && !noteItem.isNote())) {
+      const fallback = typeof target === "object"
+        ? resolveZoteroItemByKeyOrId(target.zoteroItemKey || target.sourcePath || target.id)
+        : resolveZoteroItemByKeyOrId(target);
+      if (fallback && zp && typeof zp.selectItem === "function") {
+        await zp.selectItem(fallback.id);
+        if (mainWin && typeof mainWin.focus === "function") mainWin.focus();
+        return true;
+      }
+      return false;
+    }
+
+    try {
+      if (openInWindow) {
+        if (Zotero.Notes && Array.isArray(Zotero.Notes._editorInstances)) {
+          const existingSecondary = Zotero.Notes._editorInstances.find(
+            (r) => r && r.itemID === noteItem.id && r._window && r._window !== mainWin && !r._window.closed
+          );
+          if (existingSecondary) {
+            if (existingSecondary._window.Zotero_Tabs && existingSecondary.tabID) {
+              existingSecondary._window.Zotero_Tabs.select(existingSecondary.tabID, true);
+            }
+            existingSecondary._window.focus();
+            highlightExcerptInNoteEditor(existingSecondary, excerptText);
+            return true;
+          }
+        }
+        if (zp && typeof zp.findNoteWindow === "function") {
+          const legacyWin = zp.findNoteWindow(noteItem.id);
+          if (legacyWin && !legacyWin.closed) {
+            legacyWin.focus();
+            return true;
+          }
+        }
+        if (typeof Zotero.openMainWindow === "function") {
+          const noteTitle = typeof noteItem.getNoteTitle === "function" ? noteItem.getNoteTitle() : "";
+          const newWin = Zotero.openMainWindow({
+            noteTabState: { itemID: noteItem.id, title: noteTitle },
+          });
+          if (newWin) {
+            Promise.resolve()
+              .then(async () => {
+                if (newWin.document && newWin.document.readyState !== "complete") {
+                  await new Promise((res) => newWin.addEventListener("load", res, { once: true }));
+                }
+                if (newWin.ZoteroPane && newWin.ZoteroPane.loadedPromise) {
+                  await newWin.ZoteroPane.loadedPromise;
+                }
+                if (newWin.Zotero_Tabs && newWin.Zotero_Tabs.getLoadPromise && newWin.Zotero_Tabs.selectedID) {
+                  await newWin.Zotero_Tabs.getLoadPromise(newWin.Zotero_Tabs.selectedID);
+                }
+                const ed = Zotero.Notes && Array.isArray(Zotero.Notes._editorInstances)
+                  ? Zotero.Notes._editorInstances.find((r) => r && r.itemID === noteItem.id && r._window === newWin)
+                  : null;
+                if (ed) highlightExcerptInNoteEditor(ed, excerptText);
+                if (typeof newWin.focus === "function") newWin.focus();
+              })
+              .catch(() => {});
+            return true;
+          }
+        }
+        if (Zotero.Notes && typeof Zotero.Notes.open === "function") {
+          const ed = await Zotero.Notes.open(noteItem.id, undefined, { openInWindow: true });
+          highlightExcerptInNoteEditor(ed, excerptText);
+          return true;
+        }
+        if (zp && typeof zp.openNoteWindow === "function") {
+          zp.openNoteWindow(noteItem.id);
+          return true;
+        }
+      }
+
+      if (Zotero.Notes && typeof Zotero.Notes.open === "function") {
+        const ed = await Zotero.Notes.open(noteItem.id, undefined, {
+          openInWindow: false,
+          window: mainWin || undefined,
+        });
+        if (mainWin && typeof mainWin.focus === "function") mainWin.focus();
+        highlightExcerptInNoteEditor(ed, excerptText);
+        return true;
+      }
+      if (zp && typeof zp.openNote === "function") {
+        await zp.openNote(noteItem.id, { openInWindow: false });
+        if (mainWin && typeof mainWin.focus === "function") mainWin.focus();
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  function openZoteroUri(uri, opts) {
+    const s = String(uri || "").trim();
+    const o = opts && typeof opts === "object" ? opts : {};
+    const openInWindow = Boolean(o.openInWindow);
+    if (!s || typeof Zotero === "undefined") return false;
+    try {
+      if (s.startsWith("zotero://note/")) {
+        void openZoteroNote(s, o);
+        return true;
+      }
+      if (s.startsWith("zotero://select/")) {
+        const item = resolveZoteroItemByKeyOrId(s);
+        if (item) {
+          if ((typeof item.isNote === "function" && item.isNote()) || o.preferNote) {
+            void openZoteroNote(item, o);
+            return true;
+          }
+          const zp = Zotero.getActiveZoteroPane && Zotero.getActiveZoteroPane();
+          if (zp && typeof zp.selectItem === "function") {
+            zp.selectItem(item.id);
+            const mainWin = Zotero.getMainWindow && Zotero.getMainWindow();
+            if (mainWin && typeof mainWin.focus === "function") mainWin.focus();
+            return true;
+          }
+        }
+      }
+      if (s.startsWith("zotero://open-pdf/") && Zotero.Reader && typeof Zotero.Reader.open === "function") {
+        const attItem = resolveZoteroItemByKeyOrId(s);
+        const pm = /[?&]page=([^&]+)/i.exec(s);
+        const am = /[?&]annotation=([^&]+)/i.exec(s);
+        if (attItem && attItem.id) {
+          const location = {};
+          if (pm) location.pageIndex = Math.max(0, (parseInt(decodeURIComponent(pm[1]), 10) || 1) - 1);
+          if (am) location.annotationID = decodeURIComponent(am[1]);
+          const hasLoc = Object.keys(location).length > 0;
+          const mainWin = Zotero.getMainWindow && Zotero.getMainWindow();
+          if (openInWindow && typeof Zotero.Reader._openInNewWindow === "function") {
+            void Zotero.Reader._openInNewWindow(attItem, {
+              location: hasLoc ? location : undefined,
+            });
+            return true;
+          }
+          void Zotero.Reader.open(
+            attItem.id,
+            hasLoc ? location : undefined,
+            {
+              openInWindow,
+              window: !openInWindow && mainWin ? mainWin : undefined,
+              annotationKey: am ? decodeURIComponent(am[1]) : undefined,
+            }
+          );
+          if (!openInWindow && mainWin && typeof mainWin.focus === "function") mainWin.focus();
+          return true;
+        }
+      }
+      if (typeof Zotero.launchURL === "function") {
+        Zotero.launchURL(s);
+        return true;
+      }
+    } catch (_) {}
+    return false;
   }
 
   function isMenuConsolidated() {
@@ -892,6 +1311,10 @@
     openWindow,
     openCommandCenterOrLoom,
     openPreferencesPane,
+    extractReferencedNoteKey,
+    inspectCardZoteroTargets,
+    openZoteroNote,
+    openZoteroUri,
     hooks: {
       async onStartup() {
         await refreshIrbFallbackCache();

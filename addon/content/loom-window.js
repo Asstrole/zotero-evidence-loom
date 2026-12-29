@@ -109,6 +109,7 @@
     selectedSectionId: "",
     cartSearch: "",
     stanceFilter: "all",
+    harvestScope: "notes-highlights",
     ws: {
       manuscriptTitle: "Authenticity & Provenance Synthesis",
       venueName: "Doctoral Dissertation / Peer-Reviewed Journal",
@@ -124,17 +125,169 @@
     docxPreview: null,
     statusMsg: "",
     statusErr: false,
+    lastSavedNoteKey: "",
+    scrollPos: { secList: 0, cartList: 0 },
+    _searchTimer: null,
+    _persistTimer: null,
+    _wsRev: 0,
+    _metersCache: { rev: -1, len: -1, value: null },
   };
 
-  function setStatus(msg, isErr) {
+  const PROGRESSIVE_BATCH = 60;
+
+  function setStatus(msg, isErr, noteKey) {
     state.statusMsg = String(msg || "");
     state.statusErr = Boolean(isErr);
+    state.lastSavedNoteKey = noteKey ? String(noteKey) : "";
+  }
+
+  function bumpWsRev() {
+    state._wsRev = (state._wsRev || 0) + 1;
+  }
+
+  function getCachedMeters() {
+    if (!core) return { readinessScore: 0, diversity: {}, stance: { counts: {} }, recency: {} };
+    const items = state.ws.items || [];
+    if (
+      state._metersCache.value &&
+      state._metersCache.rev === state._wsRev &&
+      state._metersCache.len === items.length
+    ) {
+      return state._metersCache.value;
+    }
+    const sample = items.length > 1500 ? items.slice(0, 1500) : items;
+    const computed = core.computeEpistemicMeters(sample, { referenceYear: 2026 });
+    state._metersCache = { rev: state._wsRev, len: items.length, value: computed };
+    return computed;
   }
 
   async function persistWs() {
     const api = getApi();
-    if (api && !state.ws.isDemo) {
-      await api.saveWorkspace(state.ws);
+    if (!api || state.ws.isDemo) return;
+    if (state._persistTimer) window.clearTimeout(state._persistTimer);
+    state._persistTimer = window.setTimeout(() => {
+      state._persistTimer = null;
+      void api.saveWorkspace(state.ws);
+    }, 180);
+  }
+
+  function mountProgressiveList(doc, listEl, items, buildRowFn, opts) {
+    const o = opts && typeof opts === "object" ? opts : {};
+    const batchSize = o.batchSize || PROGRESSIVE_BATCH;
+    const total = Array.isArray(items) ? items.length : 0;
+    let rendered = 0;
+    let moreBtn = null;
+
+    const appendNextBatch = () => {
+      if (rendered >= total) {
+        if (moreBtn && moreBtn.parentNode) moreBtn.remove();
+        moreBtn = null;
+        return;
+      }
+      if (moreBtn && moreBtn.parentNode) moreBtn.remove();
+      const end = Math.min(total, rendered + batchSize);
+      const frag = doc.createDocumentFragment();
+      for (let i = rendered; i < end; i++) {
+        const node = buildRowFn(items[i], i);
+        if (node) frag.appendChild(node);
+      }
+      rendered = end;
+      if (rendered < total) {
+        moreBtn = el(
+          doc,
+          "button",
+          "zel-btn is-sm zel-load-more-btn",
+          `Showing ${rendered} of ${total} — Load ${Math.min(batchSize, total - rendered)} more`
+        );
+        moreBtn.addEventListener("click", () => appendNextBatch());
+        frag.appendChild(moreBtn);
+      } else {
+        moreBtn = null;
+      }
+      listEl.appendChild(frag);
+    };
+
+    appendNextBatch();
+    listEl.addEventListener(
+      "scroll",
+      () => {
+        if (o.scrollKey) state.scrollPos[o.scrollKey] = listEl.scrollTop;
+        if (rendered < total && listEl.scrollTop + listEl.clientHeight >= listEl.scrollHeight - 320) {
+          appendNextBatch();
+        }
+      },
+      { passive: true }
+    );
+    if (o.scrollKey && state.scrollPos[o.scrollKey] > 0) {
+      const saved = state.scrollPos[o.scrollKey];
+      window.requestAnimationFrame(() => {
+        listEl.scrollTop = saved;
+      });
+    }
+  }
+
+  function appendDualOpenButtons(doc, host, spec) {
+    const s = spec && typeof spec === "object" ? spec : {};
+    const group = el(doc, "span", "zel-dual-open");
+    const mainCls = "zel-btn is-sm" + (s.outline ? " is-outline" : "");
+    const mainBtn = el(doc, "button", mainCls, s.label || "NOTE");
+    mainBtn.setAttribute("type", "button");
+    if (s.tabTip) mainBtn.setAttribute("title", s.tabTip);
+    mainBtn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      if (typeof s.onOpen === "function") s.onOpen(false);
+    });
+    const winBtn = el(doc, "button", mainCls + " is-popwin", "⧉");
+    winBtn.setAttribute("type", "button");
+    winBtn.setAttribute("title", s.winTip || "Open in a standalone New Window (keeps Evidence Loom in view)");
+    winBtn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      if (typeof s.onOpen === "function") s.onOpen(true);
+    });
+    group.append(mainBtn, winBtn);
+    host.appendChild(group);
+    return group;
+  }
+
+  function appendEvidenceSourceButtons(doc, host, evItem, api) {
+    if (!evItem || state.ws.isDemo || !api) return;
+    const targets = typeof api.inspectCardZoteroTargets === "function"
+      ? api.inspectCardZoteroTargets(evItem)
+      : { noteKey: "", pdfUri: "", itemKey: evItem.zoteroItemKey || "" };
+    if (targets.noteKey) {
+      appendDualOpenButtons(doc, host, {
+        label: "NOTE",
+        tabTip: "Open Zotero Note in a Tab and highlight this excerpt",
+        winTip: "Open Zotero Note in a standalone New Window (keeps Evidence Loom in view)",
+        onOpen: (inWin) => {
+          if (typeof api.openZoteroNote === "function") {
+            void api.openZoteroNote(evItem, { openInWindow: inWin, excerptText: evItem.text || "" });
+          }
+        },
+      });
+    }
+    if (targets.pdfUri) {
+      appendDualOpenButtons(doc, host, {
+        label: evItem.page ? `PDF p.${evItem.page}` : "PDF",
+        outline: true,
+        tabTip: "Open PDF at this page and highlight in a Zotero Reader Tab",
+        winTip: "Open PDF at this page and highlight in a standalone Zotero Reader Window",
+        onOpen: (inWin) => {
+          if (typeof api.openZoteroUri === "function") {
+            api.openZoteroUri(targets.pdfUri, { openInWindow: inWin });
+          }
+        },
+      });
+    }
+    if (!targets.noteKey && !targets.pdfUri && targets.itemKey && typeof api.openZoteroUri === "function") {
+      const itemBtn = el(doc, "button", "zel-btn is-sm", "ITEM ↗");
+      itemBtn.setAttribute("type", "button");
+      itemBtn.setAttribute("title", "Select bibliographic item in Zotero Library");
+      itemBtn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        api.openZoteroUri(`zotero://select/library/items/${targets.itemKey}`);
+      });
+      host.appendChild(itemBtn);
     }
   }
 
@@ -188,6 +341,8 @@
       state.selectedSectionId = (demo.outline.sections[0] && demo.outline.sections[0].id) || "";
       setStatus(`Loaded synthetic demo workspace (${demo.items.length} evidence cards across ${demo.outline.sections.length} sections).`, false);
     }
+    state.scrollPos = { secList: 0, cartList: 0 };
+    bumpWsRev();
     render();
   }
 
@@ -388,9 +543,17 @@
     searchInp.setAttribute("type", "search");
     searchInp.setAttribute("placeholder", "Search Evidence Cart…");
     searchInp.value = state.cartSearch;
+    let populateCartList = null;
     searchInp.addEventListener("input", () => {
       state.cartSearch = searchInp.value;
-      render();
+      state.scrollPos.cartList = 0;
+      if (state._searchTimer) window.clearTimeout(state._searchTimer);
+      state._searchTimer = window.setTimeout(() => {
+        state._searchTimer = null;
+        if (typeof populateCartList === "function" && searchInp.isConnected) {
+          populateCartList();
+        }
+      }, 90);
     });
     right.appendChild(searchInp);
 
@@ -408,145 +571,201 @@
     }
     stanceSel.addEventListener("change", () => {
       state.stanceFilter = stanceSel.value;
-      render();
+      state.scrollPos.cartList = 0;
+      if (typeof populateCartList === "function") populateCartList();
+      else render();
     });
     right.appendChild(stanceSel);
     toolbar.appendChild(right);
     body.appendChild(toolbar);
 
+    const api = getApi();
     const split = el(doc, "div", "zel-split-grid");
 
     // Left: Outline Sections
     const outPane = el(doc, "div", "zel-pane");
     outPane.appendChild(el(doc, "div", "zel-pane-head", `Manuscript Outline (${sections.length} Sections)`));
     const secList = el(doc, "div", "zel-scroll-list");
-    for (let i = 0; i < sections.length; i++) {
-      const sec = sections[i];
-      const card = el(doc, "div", "zel-card" + (activeSec && activeSec.id === sec.id ? " is-selected" : ""));
-      const meta = el(doc, "div", "zel-card-meta");
-      const titleBtn = el(doc, "strong", "", `${sec.code || `§${i + 1}`} · ${sec.heading}`);
-      titleBtn.style.cursor = "pointer";
-      titleBtn.addEventListener("click", () => {
-        state.selectedSectionId = sec.id;
-        render();
-      });
-      meta.appendChild(titleBtn);
-
-      const ctrls = el(doc, "div", "zel-row");
-      ctrls.appendChild(el(doc, "span", "zel-chip", `${(sec.itemIds || []).length} card(s)`));
-      if (i > 0) {
-        const upB = el(doc, "button", "zel-btn is-sm", "▲");
-        upB.addEventListener("click", async () => {
-          state.ws.outline = core.reorderSection(state.ws.outline, sec.id, i - 1);
-          await persistWs();
-          render();
-        });
-        ctrls.appendChild(upB);
-      }
-      if (sections.length > 1) {
-        const delB = el(doc, "button", "zel-btn is-sm", "✕");
-        delB.addEventListener("click", async () => {
-          state.ws.outline = core.removeSection(state.ws.outline, sec.id);
-          if (state.selectedSectionId === sec.id) state.selectedSectionId = "";
-          await persistWs();
-          render();
-        });
-        ctrls.appendChild(delB);
-      }
-      meta.appendChild(ctrls);
-      card.appendChild(meta);
-
-      const headInp = el(doc, "input", "zel-input");
-      headInp.value = sec.heading || "";
-      headInp.addEventListener("change", async () => {
-        sec.heading = headInp.value.trim() || sec.heading;
-        await persistWs();
-        render();
-      });
-      card.appendChild(headInp);
-
-      for (const itemId of sec.itemIds || []) {
-        const ev = byId.get(itemId);
-        if (!ev) continue;
-        const wovenRow = el(doc, "div", "zel-card-meta");
-        wovenRow.append(
-          el(doc, "span", "", `• [@${ev.citekey}${ev.page ? `, p. ${ev.page}` : ""}] ${String(ev.text || "").slice(0, 88)}…`),
-          el(doc, "button", "zel-btn is-sm", "Unassign")
-        );
-        wovenRow.lastChild.addEventListener("click", async () => {
-          state.ws.outline = core.unassignEvidenceFromSection(state.ws.outline, itemId, sec.id);
-          await persistWs();
-          render();
-        });
-        card.appendChild(wovenRow);
-      }
-      secList.appendChild(card);
-    }
-    outPane.appendChild(secList);
-    split.appendChild(outPane);
-
-    // Right: Evidence Cart with bidirectional + Assign / Assigned pills
-    const cartPane = el(doc, "div", "zel-pane");
-    const q = state.cartSearch.trim().toLowerCase();
-    const filteredItems = (state.ws.items || []).filter((it) => {
-      if (state.stanceFilter !== "all" && it.stance !== state.stanceFilter) return false;
-      if (q && !`${it.citekey} ${it.workTitle} ${it.text} ${it.pivot || ""}`.toLowerCase().includes(q)) return false;
-      return true;
-    });
-    cartPane.appendChild(el(doc, "div", "zel-pane-head", `Evidence Cart (${filteredItems.length} / ${(state.ws.items || []).length})`));
-    const cartList = el(doc, "div", "zel-scroll-list");
-    if (!filteredItems.length) {
-      cartList.appendChild(el(doc, "div", "zel-banner-desc", "No evidence cards yet. Click ↻ Harvest Zotero or 🧪 Demo in the top bar (or Send to Evidence Loom from Qualitative Studio)."));
-    } else {
-      for (const it of filteredItems) {
-        const card = el(doc, "div", "zel-card");
+    mountProgressiveList(
+      doc,
+      secList,
+      sections,
+      (sec, i) => {
+        const card = el(doc, "div", "zel-card" + (activeSec && activeSec.id === sec.id ? " is-selected" : ""));
         const meta = el(doc, "div", "zel-card-meta");
-        meta.append(
-          el(doc, "strong", "", `@${it.citekey}${it.year ? ` (${it.year})` : ""}${it.page ? ` · p. ${it.page}` : ""}`),
-          el(doc, "span", "zel-chip", `Slot ${it.slot || 4} · ${it.stance}`)
-        );
-        if (activeSec) {
-          const isAssignedHere = Array.isArray(activeSec.itemIds) && activeSec.itemIds.includes(it.id);
-          const assignBtn = el(
-            doc,
-            "button",
-            "zel-btn is-sm " + (isAssignedHere ? "is-assigned" : "is-outline"),
-            isAssignedHere ? "✓ Assigned" : `+ Assign → ${activeSec.code || "Section"}`
-          );
-          assignBtn.setAttribute("aria-pressed", isAssignedHere ? "true" : "false");
-          assignBtn.setAttribute(
-            "title",
-            isAssignedHere
-              ? `Assigned to "${activeSec.heading}" — click to unassign`
-              : `Assign card to "${activeSec.heading}"`
-          );
-          assignBtn.addEventListener("click", async () => {
-            if (isAssignedHere) {
-              state.ws.outline = core.unassignEvidenceFromSection(state.ws.outline, it.id, activeSec.id);
-            } else {
-              state.ws.outline = core.assignEvidenceToSection(state.ws.outline, it.id, activeSec.id);
-            }
+        const titleBtn = el(doc, "strong", "", `${sec.code || `§${i + 1}`} · ${sec.heading}`);
+        titleBtn.style.cursor = "pointer";
+        titleBtn.addEventListener("click", () => {
+          state.scrollPos.secList = secList.scrollTop;
+          state.scrollPos.cartList = cartList.scrollTop;
+          state.selectedSectionId = sec.id;
+          render();
+        });
+        meta.appendChild(titleBtn);
+
+        const ctrls = el(doc, "div", "zel-row");
+        ctrls.appendChild(el(doc, "span", "zel-chip", `${(sec.itemIds || []).length} card(s)`));
+        if (i > 0) {
+          const upB = el(doc, "button", "zel-btn is-sm", "▲");
+          upB.addEventListener("click", async () => {
+            state.scrollPos.secList = secList.scrollTop;
+            state.scrollPos.cartList = cartList.scrollTop;
+            state.ws.outline = core.reorderSection(state.ws.outline, sec.id, i - 1);
             await persistWs();
             render();
           });
-          meta.appendChild(assignBtn);
+          ctrls.appendChild(upB);
         }
+        if (sections.length > 1) {
+          const delB = el(doc, "button", "zel-btn is-sm", "✕");
+          delB.addEventListener("click", async () => {
+            state.scrollPos.secList = secList.scrollTop;
+            state.scrollPos.cartList = cartList.scrollTop;
+            state.ws.outline = core.removeSection(state.ws.outline, sec.id);
+            if (state.selectedSectionId === sec.id) state.selectedSectionId = "";
+            await persistWs();
+            render();
+          });
+          ctrls.appendChild(delB);
+        }
+        meta.appendChild(ctrls);
         card.appendChild(meta);
-        if (it.pivot) card.appendChild(el(doc, "div", "zel-chip", `Bridge: ${it.pivot}`));
-        card.appendChild(el(doc, "div", "", `"${String(it.text || "").slice(0, 240)}"`));
-        cartList.appendChild(card);
-      }
-    }
+
+        const headInp = el(doc, "input", "zel-input");
+        headInp.value = sec.heading || "";
+        headInp.addEventListener("change", async () => {
+          state.scrollPos.secList = secList.scrollTop;
+          state.scrollPos.cartList = cartList.scrollTop;
+          sec.heading = headInp.value.trim() || sec.heading;
+          await persistWs();
+          render();
+        });
+        card.appendChild(headInp);
+
+        for (const itemId of sec.itemIds || []) {
+          const ev = byId.get(itemId);
+          if (!ev) continue;
+          const wovenRow = el(doc, "div", "zel-card-meta");
+          wovenRow.appendChild(
+            el(doc, "span", "", `• [@${ev.citekey}${ev.page ? `, p. ${ev.page}` : ""}] ${String(ev.text || "").slice(0, 82)}…`)
+          );
+          const wActs = el(doc, "div", "zel-row");
+          appendEvidenceSourceButtons(doc, wActs, ev, api);
+          const unBtn = el(doc, "button", "zel-btn is-sm", "Unassign");
+          unBtn.addEventListener("click", async () => {
+            state.scrollPos.secList = secList.scrollTop;
+            state.scrollPos.cartList = cartList.scrollTop;
+            state.ws.outline = core.unassignEvidenceFromSection(state.ws.outline, itemId, sec.id);
+            await persistWs();
+            render();
+          });
+          wActs.appendChild(unBtn);
+          wovenRow.appendChild(wActs);
+          card.appendChild(wovenRow);
+        }
+        return card;
+      },
+      { batchSize: 40, scrollKey: "secList" }
+    );
+    outPane.appendChild(secList);
+    split.appendChild(outPane);
+
+    // Right: Evidence Cart with progressive batching, Dual-Open Note/PDF & bidirectional + Assign / Assigned pills
+    const cartPane = el(doc, "div", "zel-pane");
+    const cartHeadSpan = el(doc, "span", "");
+    const cartHead = el(doc, "div", "zel-pane-head");
+    cartHead.appendChild(cartHeadSpan);
+    cartPane.appendChild(cartHead);
+    const cartList = el(doc, "div", "zel-scroll-list");
     cartPane.appendChild(cartList);
     split.appendChild(cartPane);
     body.appendChild(split);
+
+    populateCartList = () => {
+      cartList.textContent = "";
+      const q = state.cartSearch.trim().toLowerCase();
+      const allItems = state.ws.items || [];
+      const filteredItems = allItems.filter((it) => {
+        if (state.stanceFilter !== "all" && it.stance !== state.stanceFilter) return false;
+        if (q && !`${it.citekey} ${it.workTitle} ${it.text} ${it.pivot || ""}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+      cartHeadSpan.textContent = `Evidence Cart (${filteredItems.length} / ${allItems.length})`;
+      if (!filteredItems.length) {
+        cartList.appendChild(
+          el(
+            doc,
+            "div",
+            "zel-banner-desc",
+            allItems.length
+              ? "No evidence cards match your current search or stance filter."
+              : "No evidence cards yet. Choose a Scope above and click ↻ Harvest Zotero or 🧪 Demo (or Send to Evidence Loom from Qualitative Studio)."
+          )
+        );
+        return;
+      }
+      mountProgressiveList(
+        doc,
+        cartList,
+        filteredItems,
+        (it) => {
+          const card = el(doc, "div", "zel-card");
+          const meta = el(doc, "div", "zel-card-meta");
+          const leftInfo = el(doc, "div", "zel-row");
+          leftInfo.append(
+            el(doc, "strong", "", `@${it.citekey}${it.year ? ` (${it.year})` : ""}${it.page ? ` · p. ${it.page}` : ""}`),
+            el(doc, "span", "zel-chip", `Slot ${it.slot || 4} · ${it.stance}`)
+          );
+          meta.appendChild(leftInfo);
+
+          const rightActs = el(doc, "div", "zel-row");
+          appendEvidenceSourceButtons(doc, rightActs, it, api);
+          if (activeSec) {
+            const isAssignedHere = Array.isArray(activeSec.itemIds) && activeSec.itemIds.includes(it.id);
+            const assignBtn = el(
+              doc,
+              "button",
+              "zel-btn is-sm " + (isAssignedHere ? "is-assigned" : "is-outline"),
+              isAssignedHere ? "✓ Assigned" : `+ Assign → ${activeSec.code || "Section"}`
+            );
+            assignBtn.setAttribute("aria-pressed", isAssignedHere ? "true" : "false");
+            assignBtn.setAttribute(
+              "title",
+              isAssignedHere
+                ? `Assigned to "${activeSec.heading}" — click to unassign`
+                : `Assign card to "${activeSec.heading}"`
+            );
+            assignBtn.addEventListener("click", async () => {
+              state.scrollPos.secList = secList.scrollTop;
+              state.scrollPos.cartList = cartList.scrollTop;
+              if (isAssignedHere) {
+                state.ws.outline = core.unassignEvidenceFromSection(state.ws.outline, it.id, activeSec.id);
+              } else {
+                state.ws.outline = core.assignEvidenceToSection(state.ws.outline, it.id, activeSec.id);
+              }
+              await persistWs();
+              render();
+            });
+            rightActs.appendChild(assignBtn);
+          }
+          meta.appendChild(rightActs);
+          card.appendChild(meta);
+          if (it.pivot) card.appendChild(el(doc, "div", "zel-chip", `Bridge: ${it.pivot}`));
+          card.appendChild(el(doc, "div", "", `"${String(it.text || "").slice(0, 240)}"`));
+          return card;
+        },
+        { batchSize: PROGRESSIVE_BATCH, scrollKey: "cartList" }
+      );
+    };
+
+    populateCartList();
   }
 
   // ── Tab 2: Evidence Meters ────────────────────────────────────────────────
 
   function renderMetersTab(doc, body) {
     if (!core) return;
-    const meters = core.computeEpistemicMeters(state.ws.items || [], { referenceYear: 2026 });
+    const meters = getCachedMeters();
     const gaugePane = el(doc, "div", "zel-pane");
     gaugePane.appendChild(el(doc, "div", "zel-pane-head", "Epistemic Readiness & 9-Slot Chromatic Balance"));
     const svgBox = el(doc, "div", "zel-svg-box");
@@ -617,7 +836,11 @@
       if (!api) return;
       const md = core.emitOutlineMarkdown(state.ws.outline, getEvidenceMap(), { style: state.style, includeReferences: true });
       const res = await api.saveDraftAsZoteroNote(md, state.ws.manuscriptTitle);
-      setStatus(res.ok ? `Saved IRB-scrubbed manuscript draft as Zotero note (${res.key}).` : res.error, !res.ok);
+      setStatus(
+        res.ok ? `Saved IRB-scrubbed manuscript draft as Zotero note (${res.key}).` : res.error,
+        !res.ok,
+        res.ok ? res.key : ""
+      );
       render();
     });
     toolbar.appendChild(noteBtn);
@@ -998,7 +1221,7 @@
 
     const api = getApi();
     const pgz = window.AporiaPipelineGuideZotero || null;
-    const meters = core.computeEpistemicMeters(state.ws.items || [], { referenceYear: 2026 });
+    const meters = getCachedMeters();
 
     // Unified Header
     const header = el(doc, "div", "zel-header");
@@ -1017,13 +1240,6 @@
           render();
         });
       }
-      if (typeof pgz.bindF4DoctorShortcut === "function") {
-        pgz.bindF4DoctorShortcut(doc, {
-          stageId: "l35",
-          sourcePluginId: "zotero-evidence-loom@asstrole",
-          sourcePluginName: "Evidence Loom (Zotero)",
-        });
-      }
       if (typeof pgz.stackWorkspaceTitleAndStagePill === "function") {
         pgz.stackWorkspaceTitleAndStagePill(doc, titleEl, "l35", {
           tone: "l35",
@@ -1039,13 +1255,35 @@
       el(doc, "span", "zel-stat-pill", `${(state.ws.items || []).length} cards · Readiness ${meters.readinessScore || 0}/100`)
     );
 
+    const scopeSel = el(doc, "select", "zel-select");
+    scopeSel.style.padding = "3px 7px";
+    scopeSel.style.fontSize = "11px";
+    scopeSel.setAttribute("title", "Choose Zotero harvest scope");
+    for (const [val, lbl] of [
+      ["notes-highlights", "Notes & PDF Highlights"],
+      ["collection", "Selected Collection"],
+      ["selection", "Selected Item(s)"],
+      ["full-library", "Full Library (+ Abstracts)"],
+    ]) {
+      const opt = el(doc, "option", "", lbl);
+      opt.value = val;
+      if (state.harvestScope === val) opt.selected = true;
+      scopeSel.appendChild(opt);
+    }
+    scopeSel.addEventListener("change", () => {
+      state.harvestScope = scopeSel.value;
+    });
+    hRight.appendChild(scopeSel);
+
     const harvBtn = el(doc, "button", "zel-btn is-sm", "↻ Harvest Zotero");
     harvBtn.addEventListener("click", async () => {
       if (!api) return;
       state.ws.isDemo = false;
-      const added = await api.harvestLibraryEvidence({});
+      const added = await api.harvestLibraryEvidence({ scopeMode: state.harvestScope });
       state.ws = await api.loadWorkspace();
-      setStatus(`Harvested ${added.length} evidence card(s) from Zotero library.`, false);
+      state.scrollPos.cartList = 0;
+      bumpWsRev();
+      setStatus(`Harvested ${added.length} evidence card(s) from Zotero (${scopeSel.options[scopeSel.selectedIndex].textContent}).`, false);
       render();
     });
     hRight.appendChild(harvBtn);
@@ -1121,10 +1359,24 @@
     root.appendChild(tabsBar);
 
     if (state.statusMsg) {
-      root.appendChild(el(doc, "div", "zel-status" + (state.statusErr ? " is-err" : ""), state.statusMsg));
+      const stBox = el(doc, "div", "zel-status" + (state.statusErr ? " is-err" : ""));
+      stBox.appendChild(el(doc, "span", "", state.statusMsg));
+      if (state.lastSavedNoteKey && api && typeof api.openZoteroNote === "function") {
+        const noteActs = el(doc, "div", "zel-row");
+        appendDualOpenButtons(doc, noteActs, {
+          label: "NOTE",
+          tabTip: "Open saved Manuscript Draft Note in a Zotero Tab",
+          winTip: "Open saved Manuscript Draft Note in a standalone Zotero New Window",
+          onOpen: (inWin) => {
+            void api.openZoteroNote(state.lastSavedNoteKey, { openInWindow: inWin });
+          },
+        });
+        stBox.appendChild(noteActs);
+      }
+      root.appendChild(stBox);
     }
 
-    const body = el(doc, "div", "zel-body");
+    const body = el(doc, "div", "zel-body" + (state.tab === "outline" ? " is-fill-body" : ""));
     const meta = TAB_META[state.tab] || TAB_META.outline;
     const banner = el(doc, "div", "zel-banner");
     const bSvg = el(doc, "div", "zel-banner-svg");
@@ -1167,9 +1419,11 @@
     if (api) {
       state.ws = await api.loadWorkspace();
       if (req.harvestScope) {
+        state.harvestScope = req.harvestScope;
         await api.harvestLibraryEvidence({ scopeMode: req.harvestScope });
         state.ws = await api.loadWorkspace();
       }
+      bumpWsRev();
     }
     render();
     if (req.showGuide) openGuideForTab(req.guideTab);
@@ -1178,6 +1432,14 @@
   window.EvidenceLoomUI = {
     async init() {
       const api = getApi();
+      const pgz = window.AporiaPipelineGuideZotero || null;
+      if (pgz && typeof pgz.bindF4DoctorShortcut === "function") {
+        pgz.bindF4DoctorShortcut(document, {
+          stageId: "l35",
+          sourcePluginId: "zotero-evidence-loom@asstrole",
+          sourcePluginName: "Evidence Loom (Zotero)",
+        });
+      }
       if (api) {
         const savedTheme = String(api.getPref("themeMode", "auto") || "auto");
         state.theme =

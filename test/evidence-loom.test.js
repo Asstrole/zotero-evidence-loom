@@ -140,11 +140,74 @@ test("ingestTriangulatedBlock stages Qualitative Studio triangulation into Outli
   assert.equal(badCheck.valid, false);
 });
 
-test("loom-window.css defines Dark & Light themes and calibrated Aporia Violet scrollbars with zero forbidden CSS", () => {
+test("loom-window.css defines Dark & Light themes, vertical fill layout, Dual-Open buttons, and calibrated Aporia Violet scrollbars", () => {
   const css = fs.readFileSync(path.join(__dirname, "../addon/content/loom-window.css"), "utf8");
   assert.match(css, /\.zel-root\[data-theme="light"\]/);
   assert.match(css, /@media\s*\(prefers-color-scheme:\s*light\)/);
   assert.match(css, /rgba\(167,\s*139,\s*250,\s*0\.52\)/);
+  assert.match(css, /\.zel-dual-open/);
+  assert.ok(!css.includes("max-height: 460px"));
   assert.ok(!css.includes("!important"));
   assert.ok(!/text-decoration/i.test(css));
+});
+
+test("harvestEvidenceFromZoteroItems cross-links note & PDF keys, supports standalone notes, and respects includeAbstractFallback: false", () => {
+  const items = [
+    {
+      id: 30,
+      key: "STND0030",
+      itemType: "note",
+      isNote: () => true,
+      getNoteTitle: () => "Standalone Synthesis Note",
+      getNote: () => "<p>Standalone reflexive evidence synthesis note over twenty-four chars.</p>",
+    },
+    {
+      id: 31,
+      key: "ABST0031",
+      title: "Abstract-Only Paper",
+      date: "2024",
+      abstractNote: "This bibliographic item only has a raw abstract and zero notes or PDF highlights.",
+      attachments: [],
+      childNotes: [],
+    },
+    {
+      id: 32,
+      key: "BOTH0032",
+      title: "Paper With PDF & Child Note",
+      date: "2025",
+      attachments: [
+        {
+          key: "PDF00032",
+          attachmentContentType: "application/pdf",
+          getAnnotations: () => [
+            {
+              key: "ANN00032",
+              annotationColor: "#2EA8E5",
+              annotationPageLabel: "8",
+              annotationText: "Provenance trails anchor credibility.",
+              annotationComment: "#zotero/note/u/BKXPXXHZ",
+            },
+          ],
+        },
+      ],
+      childNotes: [
+        {
+          key: "NOTE0032",
+          html: "<p>Child literature synthesis note summarizing empirical results.</p>",
+        },
+      ],
+    },
+  ];
+  const notesOnly = adapter.harvestEvidenceFromZoteroItems(items, { includeAbstractFallback: false });
+  assert.equal(notesOnly.length, 3, "Should include standalone note, PDF highlight, and child note, excluding raw abstract");
+  const annCard = notesOnly.find((c) => c.id === "zann-ANN00032");
+  assert.ok(annCard);
+  const annTargets = adapter.inspectCardZoteroTargets(annCard);
+  assert.equal(annTargets.noteKey, "BKXPXXHZ");
+  assert.match(annTargets.pdfUri, /PDF00032/);
+  const childNoteCard = notesOnly.find((c) => c.id === "znote-NOTE0032");
+  assert.ok(childNoteCard);
+  const noteTargets = adapter.inspectCardZoteroTargets(childNoteCard);
+  assert.equal(noteTargets.noteKey, "NOTE0032");
+  assert.match(noteTargets.pdfUri, /PDF00032/);
 });
