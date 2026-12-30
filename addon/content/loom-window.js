@@ -770,6 +770,16 @@
     gaugePane.appendChild(el(doc, "div", "zel-pane-head", "Epistemic Readiness & 9-Slot Chromatic Balance"));
     const svgBox = el(doc, "div", "zel-svg-box");
     appendSafeSvg(doc, svgBox, core.renderEpistemicReadinessGaugeSVG(meters, { theme: state.theme }));
+    if (typeof AporiaPipelineGuideZotero !== "undefined" && typeof AporiaPipelineGuideZotero.enhanceZoteroChartStage === "function") {
+      AporiaPipelineGuideZotero.enhanceZoteroChartStage(doc, svgBox, {
+        title: "Epistemic Readiness & 9-Slot Chromatic Balance",
+        stageId: "l35",
+        getSvgForTheme: (th) =>
+          core.renderEpistemicReadinessGaugeSVG(meters, {
+            theme: th === "light" ? "light" : "dark",
+          }),
+      });
+    }
     gaugePane.appendChild(svgBox);
     body.appendChild(gaugePane);
 
