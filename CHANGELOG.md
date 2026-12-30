@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.0.4] - 2026-12-30
+
+- Native Slate/Paper Epistemic Readiness gauge Lightbox rendering, itemized 00_Contents.md archive guard, letter/digit/camelCase IRB Shield hardening, and Zotero 7-11 FilePicker Share Kit & Chart Lightbox exports.
+
 ## [1.0.3] - 2026-12-30
 
 - Upgraded shared Zotero 7-11 chart stage engine with inline pan/zoom HUD, full-screen Pop-Out Chart Lightbox (Slate/Paper toggle, .svg & 2x .png export), and Universal Share Kit staging.
