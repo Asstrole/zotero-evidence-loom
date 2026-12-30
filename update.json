@@ -3,9 +3,9 @@
     "zotero-evidence-loom@asstrole": {
       "updates": [
         {
-          "version": "1.0.1",
-          "update_link": "https://github.com/Asstrole/zotero-evidence-loom/releases/download/v1.0.1/zotero-evidence-loom.xpi",
-          "update_hash": "sha512:96b7e4eb4ed02965662ee34530616bcbc42fa7e75f0cbba01a33c06f2312c74c6efecb339667e03930363e2ff2a0703c5a8c004d5e15cbc1c2da3e138b2470e4",
+          "version": "1.0.2",
+          "update_link": "https://github.com/Asstrole/zotero-evidence-loom/releases/download/v1.0.2/zotero-evidence-loom.xpi",
+          "update_hash": "sha512:f943f6d3289415c160c61178ef1859e87e834e2508dd263c100b1daa1ccd96477f36ce0ed554c102e05df94a40204af5202c4cbe98f2b434f6359e70c2f7ab41",
           "applications": {
             "zotero": {
               "strict_min_version": "6.999",

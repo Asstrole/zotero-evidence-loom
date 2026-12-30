@@ -161,13 +161,25 @@
   align-items: center;
   gap: 5px;
   padding: 3px 9px;
-  border-radius: 7px;
-  border: 1px solid var(--zel-accent-border);
-  background: var(--zel-accent-soft);
+  border-radius: 4.5px;
+  border: 1px solid var(--zel-border);
+  border-left: 2.5px solid #fb923c;
+  background: rgba(8, 13, 24, 0.62);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.32);
   color: var(--zel-fg);
-  font-size: 11px;
-  font-weight: 600;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 10.5px;
+  font-weight: 750;
   white-space: nowrap;
+  cursor: default;
+}
+
+.zel-root[data-theme="light"] .zel-stat-pill {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  border-left-color: #c2410c;
+  box-shadow: inset 0 1px 1px rgba(15, 23, 42, 0.06);
 }
 
 .zel-aa-corner-seal {
