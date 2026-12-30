@@ -2589,7 +2589,7 @@
     const docEntry = entries.find((e) => e.name === "word/document.xml");
     if (!docEntry) {
       const hasQdpx = entries.some((e) => /(?:^|\/)project\.qde$/i.test(e.name) || /\.qdc$/i.test(e.name));
-      const hasShareKit = entries.some((e) => /(?:^|\/)00_START_HERE\.md$/i.test(e.name) || /Methodology_Pack\.md$/i.test(e.name));
+      const hasShareKit = entries.some((e) => /(?:^|\/)(?:00_Contents|Contents|00_START_HERE|00_SHARE_KIT_MANIFEST)\.md$/i.test(e.name) || /Methodology_Pack\.md$/i.test(e.name));
       if (hasQdpx) {
         throw new Error("Archive is missing word/document.xml — this is a REFI-QDA project (.qdpx), not a Word (.docx) manuscript. Open .qdpx archives in Qualitative Studio → REFI-QDA (.qdpx).");
       }
@@ -4351,7 +4351,7 @@
     const docEntry = entries.find((e) => e.name === "word/document.xml");
     if (!docEntry) {
       const hasQdpx = entries.some((e) => /(?:^|\/)project\.qde$/i.test(e.name) || /\.qdc$/i.test(e.name));
-      const hasShareKit = entries.some((e) => /(?:^|\/)00_START_HERE\.md$/i.test(e.name) || /Methodology_Pack\.md$/i.test(e.name));
+      const hasShareKit = entries.some((e) => /(?:^|\/)(?:00_Contents|Contents|00_START_HERE|00_SHARE_KIT_MANIFEST)\.md$/i.test(e.name) || /Methodology_Pack\.md$/i.test(e.name));
       if (hasQdpx) {
         throw new Error("Archive is missing word/document.xml — this is a REFI-QDA project (.qdpx), not a Word (.docx) manuscript. Open .qdpx archives in Qualitative Studio → REFI-QDA (.qdpx).");
       }
