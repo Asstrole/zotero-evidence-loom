@@ -380,7 +380,7 @@
     modal.setAttribute("aria-modal", "true");
 
     const head = el(doc, "div", "zel-modal-head aa-uhead is-modal");
-    head.setAttribute("data-aa-tone", "l35");
+    head.setAttribute("data-aa-tone", "loom");
     const left = el(doc, "div", "zel-brand");
     const logoHost = el(doc, "span", "zel-logo aa-uhead-bento");
     appendSafeSvg(doc, logoHost, core.renderLoomLogoBentoSVG(state.theme));
@@ -390,7 +390,7 @@
       el(doc, "h3", "zel-title", mSpec.kind === "advisor-docx" ? "Import Advisor .docx Margin Comments" : "Import Reviewer .docx Critique Cards")
     );
     if (typeof AporiaPipelineGuideZotero !== "undefined" && AporiaPipelineGuideZotero.appendStagePill) {
-      AporiaPipelineGuideZotero.appendStagePill(doc, tStack, "l35", { tone: "l35" });
+      AporiaPipelineGuideZotero.appendStagePill(doc, tStack, "l35", { tone: "loom" });
     }
     left.appendChild(tStack);
     head.appendChild(left);
@@ -457,7 +457,7 @@
       }
       try {
         const parsed = core.importDocxCommentsToMarkdown(bytes);
-        const cards = core.critiqueCardsFromDocxComments ? core.critiqueCardsFromDocxComments(parsed.comments || []) : [];
+        const cards = core.critiqueCardsFromDocxComments ? core.critiqueCardsFromDocxComments(bytes) : [];
         state.docxPreview = { fileName: fp.file.leafName, comments: parsed.comments || [], cards };
       } catch (e) {
         state.docxPreview = { error: String((e && e.message) || e) };
@@ -1226,7 +1226,7 @@
     // Unified Header
     const header = el(doc, "div", "zel-header");
     const brand = el(doc, "div", "zel-brand aa-uhead is-workspace");
-    brand.setAttribute("data-aa-tone", "l35");
+    brand.setAttribute("data-aa-tone", "loom");
     const logoHost = el(doc, "span", "zel-logo aa-uhead-bento");
     appendSafeSvg(doc, logoHost, core.renderLoomLogoBentoSVG(state.theme));
     brand.appendChild(logoHost);
@@ -1242,7 +1242,7 @@
       }
       if (typeof pgz.stackWorkspaceTitleAndStagePill === "function") {
         pgz.stackWorkspaceTitleAndStagePill(doc, titleEl, "l35", {
-          tone: "l35",
+          tone: "loom",
           selfTarget: "evidence-loom",
           showWorkspaceRow: true,
         });

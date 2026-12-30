@@ -112,9 +112,11 @@
 
 .zel-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  row-gap: 6px;
   padding: 10px 16px;
   background: var(--zel-panel);
   border-bottom: 1px solid var(--zel-border);
@@ -124,6 +126,8 @@
 .zel-brand {
   display: flex;
   align-items: center;
+  flex-shrink: 0;
+  flex-wrap: nowrap;
   gap: 11px;
   min-width: 0;
 }
@@ -145,10 +149,11 @@
 
 .zel-brand-right {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   margin-left: auto;
-  flex-shrink: 0;
+  min-width: 0;
 }
 
 .zel-stat-pill {
@@ -274,6 +279,13 @@
   font-size: 11px;
 }
 
+.zel-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  pointer-events: none;
+  filter: none;
+}
+
 .zel-status {
   display: flex;
   align-items: center;
@@ -397,6 +409,10 @@
   color: var(--zel-fg);
   font-family: inherit;
   font-size: 12px;
+}
+
+input[type="search"].zel-input {
+  min-width: 230px;
 }
 
 .zel-textarea {

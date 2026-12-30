@@ -211,3 +211,58 @@ test("harvestEvidenceFromZoteroItems cross-links note & PDF keys, supports stand
   assert.equal(noteTargets.noteKey, "NOTE0032");
   assert.match(noteTargets.pdfUri, /PDF00032/);
 });
+
+test("B5-S1-F03, B5-S1-F05 & B5-S1-F06: Evidence Loom fail-closed IRB JSON guard, .docx bytes critique import, and L4 Provenance draft forwarding", async () => {
+  assert.equal(adapter.api, adapter, "publicApi.api self-alias must exist");
+
+  // 1. Verify loom-window.js passes bytes directly to critiqueCardsFromDocxComments(bytes) and extracts critique cards
+  const winSrc = fs.readFileSync(path.join(__dirname, "../addon/content/loom-window.js"), "utf8");
+  assert.match(winSrc, /critiqueCardsFromDocxComments\(bytes\)/);
+  assert.ok(!winSrc.includes("critiqueCardsFromDocxComments(parsed.comments"));
+
+  const sampleDocx = loomCore.compileDocx(
+    "# Introduction\n\nHistorical lineage anchors trust. %% Reviewer 2: clarify provenance chain %%\n",
+    [],
+    { style: "apa7", includeComments: true }
+  );
+  assert.equal(adapter.validateDocxBytes(sampleDocx.bytes).valid, true);
+  const extractedCards = loomCore.critiqueCardsFromDocxComments(sampleDocx.bytes);
+  assert.ok(Array.isArray(extractedCards) && extractedCards.length >= 1, "must extract reviewer margin comment cards from .docx bytes");
+  assert.match(JSON.stringify(extractedCards), /Reviewer 2/);
+
+  // 2. Verify openDraftInCitationProvenance forwards draftText + draftLabel
+  const prevZotero = globalThis.Zotero;
+  try {
+    let capturedOpts = null;
+    globalThis.Zotero = {
+      CitationProvenance: {
+        openAuditWindow(opts) {
+          capturedOpts = opts;
+        },
+      },
+    };
+    const routeRes = adapter.openDraftInCitationProvenance("# Draft Section\n\n> \"Exact quote\" [@newman2019, p. 14]\n", null, "Chapter 4 Draft");
+    assert.equal(routeRes.ok, true);
+    assert.ok(capturedOpts);
+    assert.match(capturedOpts.draftText, /Exact quote/);
+    assert.equal(capturedOpts.draftLabel, "Chapter 4 Draft");
+
+    // 3. Verify malformed aporia-irb-shield-local-only.json triggers fail-closed throw
+    const prevIOUtils = globalThis.IOUtils;
+    globalThis.Zotero = { Profile: { dir: "/mock-loom-profile" } };
+    globalThis.IOUtils = {
+      exists: async () => true,
+      readUTF8: async () => "{ broken_json: [",
+    };
+    await assert.rejects(() => adapter.refreshIrbFallbackCache(), /IRB Shield fail-closed/i);
+    assert.throws(() => adapter.scrubIrbTextSync("Draft text"), /IRB Shield fail-closed/i);
+    globalThis.IOUtils = {
+      exists: async () => false,
+      readUTF8: async () => "{}",
+    };
+    await adapter.refreshIrbFallbackCache();
+    globalThis.IOUtils = prevIOUtils;
+  } finally {
+    globalThis.Zotero = prevZotero;
+  }
+});

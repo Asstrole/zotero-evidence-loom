@@ -428,28 +428,100 @@
     return "";
   }
 
+  let _irbStoreCorruptError = "";
+
   async function refreshIrbFallbackCache() {
     const fp = getProfileFilePath(IRB_LOCAL_FILENAME);
     if (fp && typeof IOUtils !== "undefined" && typeof IOUtils.readUTF8 === "function") {
+      let exists = false;
       try {
-        const exists = typeof IOUtils.exists === "function" ? await IOUtils.exists(fp) : true;
-        if (exists) {
-          const parsed = JSON.parse(await IOUtils.readUTF8(fp));
-          if (parsed && typeof parsed === "object") {
-            _irbFallbackCache = parsed;
+        exists = typeof IOUtils.exists === "function" ? await IOUtils.exists(fp) : true;
+      } catch (_) {
+        exists = false;
+      }
+      if (exists) {
+        let raw = "";
+        try {
+          raw = await IOUtils.readUTF8(fp);
+        } catch (readErr) {
+          _irbStoreCorruptError = `Could not read ${IRB_LOCAL_FILENAME}: ${String((readErr && readErr.message) || readErr)}`;
+          throw new Error("IRB Shield fail-closed: " + _irbStoreCorruptError);
+        }
+        let parsed = null;
+        try {
+          parsed = JSON.parse(raw);
+        } catch (parseErr) {
+          _irbStoreCorruptError = `Malformed JSON in ${IRB_LOCAL_FILENAME} (${String((parseErr && parseErr.message) || parseErr)}).`;
+          throw new Error("IRB Shield fail-closed: " + _irbStoreCorruptError);
+        }
+        if (!parsed || typeof parsed !== "object") {
+          _irbStoreCorruptError = `Local IRB Shield file (${IRB_LOCAL_FILENAME}) must contain a JSON object or array.`;
+          throw new Error("IRB Shield fail-closed: " + _irbStoreCorruptError);
+        }
+        if (!Array.isArray(parsed)) {
+          if (parsed.enabled !== undefined && typeof parsed.enabled !== "boolean") {
+            _irbStoreCorruptError = `Local IRB Shield file (${IRB_LOCAL_FILENAME}) has a non-boolean "enabled" field.`;
+            throw new Error("IRB Shield fail-closed: " + _irbStoreCorruptError);
+          }
+          for (const arrKey of ["entries", "participants", "pseudonyms"]) {
+            if (parsed[arrKey] !== undefined && !Array.isArray(parsed[arrKey])) {
+              _irbStoreCorruptError = `Local IRB Shield file (${IRB_LOCAL_FILENAME}) has invalid "${arrKey}" structure.`;
+              throw new Error("IRB Shield fail-closed: " + _irbStoreCorruptError);
+            }
+          }
+          for (const mapKey of ["realToPseudo", "pseudoToReal"]) {
+            if (parsed[mapKey] !== undefined && (!parsed[mapKey] || typeof parsed[mapKey] !== "object" || Array.isArray(parsed[mapKey]))) {
+              _irbStoreCorruptError = `Local IRB Shield file (${IRB_LOCAL_FILENAME}) has invalid "${mapKey}" map structure.`;
+              throw new Error("IRB Shield fail-closed: " + _irbStoreCorruptError);
+            }
           }
         }
-      } catch (_) {}
+        const norm = irbCore && typeof irbCore.normalizePseudonymStore === "function"
+          ? irbCore.normalizePseudonymStore(parsed)
+          : {
+              enabled: Array.isArray(parsed) ? parsed.length > 0 : Boolean(parsed.enabled),
+              entries: Array.isArray(parsed) ? parsed : (Array.isArray(parsed.entries) ? parsed.entries : []),
+            };
+        let rawCount = Array.isArray(parsed) ? parsed.length : 0;
+        if (!Array.isArray(parsed)) {
+          for (const k of ["entries", "participants", "pseudonyms"]) {
+            if (Array.isArray(parsed[k])) rawCount += parsed[k].length;
+          }
+          for (const k of ["rules", "mappings", "realToPseudo", "pseudoToReal"]) {
+            const v = parsed[k];
+            if (Array.isArray(v)) rawCount += v.length;
+            else if (v && typeof v === "object") rawCount += Object.keys(v).length;
+          }
+        }
+        const explicitlyDisabled = !Array.isArray(parsed) && parsed.enabled === false;
+        if (!explicitlyDisabled && rawCount > 0 && (!Array.isArray(norm.entries) || norm.entries.length === 0)) {
+          _irbStoreCorruptError = `Local IRB Shield file (${IRB_LOCAL_FILENAME}) defines ${rawCount} mapping(s) with 0 valid pseudonym rules.`;
+          throw new Error("IRB Shield fail-closed: " + _irbStoreCorruptError);
+        }
+        _irbFallbackCache = {
+          enabled: explicitlyDisabled ? false : Boolean(norm.enabled || (Array.isArray(norm.entries) && norm.entries.length > 0)),
+          entries: Array.isArray(norm.entries) ? norm.entries : [],
+        };
+        _irbStoreCorruptError = "";
+      } else {
+        _irbStoreCorruptError = "";
+      }
     }
     return _irbFallbackCache;
   }
 
   function scrubIrbTextSync(text) {
+    if (_irbStoreCorruptError) {
+      throw new Error("IRB Shield fail-closed: " + _irbStoreCorruptError);
+    }
+    if (typeof Zotero !== "undefined" && Zotero.QualitativeStudio && typeof Zotero.QualitativeStudio.scrubIrbTextSync === "function") {
+      // Also invokes QualitativeStudio's fail-closed check even when text is empty
+      const resQs = Zotero.QualitativeStudio.scrubIrbTextSync(String(text ?? ""));
+      if (!text) return String(text ?? "");
+      return resQs;
+    }
     const raw = String(text ?? "");
     if (!raw) return raw;
-    if (typeof Zotero !== "undefined" && Zotero.QualitativeStudio && typeof Zotero.QualitativeStudio.scrubIrbTextSync === "function") {
-      return Zotero.QualitativeStudio.scrubIrbTextSync(raw);
-    }
     if (_irbFallbackCache && (_irbFallbackCache.enabled || (_irbFallbackCache.entries && _irbFallbackCache.entries.length))) {
       if (!irbCore || typeof irbCore.scrubTextWithShield !== "function") {
         throw new Error("IRB Shield is armed in local profile but irb-shield-core.js is unavailable (fail-closed).");
@@ -674,13 +746,17 @@
     return { ok: false, error: "Share Kit Cart runtime unavailable." };
   }
 
-  function openDraftInCitationProvenance(draftMarkdown, parentWin) {
+  function openDraftInCitationProvenance(draftMarkdown, parentWin, draftLabel) {
     const scrubbed = scrubIrbTextSync(draftMarkdown);
     if (typeof Zotero !== "undefined" && Zotero.CitationProvenance) {
       const cp = Zotero.CitationProvenance;
       const openFn = cp.openAuditWindow || (cp.api && cp.api.openAuditWindow) || cp.openWindow;
       if (typeof openFn === "function") {
-        openFn.call(cp.api || cp, { parentWin: parentWin || Zotero.getMainWindow?.(), draftText: scrubbed });
+        openFn.call(cp.api || cp, {
+          parentWin: parentWin || Zotero.getMainWindow?.(),
+          draftText: scrubbed,
+          draftLabel: String(draftLabel || "Evidence Loom Draft"),
+        });
         return { ok: true, routedTo: "zotero-citation-provenance" };
       }
     }
@@ -841,14 +917,60 @@
     return null;
   }
 
-  function highlightExcerptInNoteEditor(editorInstance, excerptText) {
-    const raw = String(excerptText || "").replace(/\s+/g, " ").trim();
-    if (!editorInstance || raw.length < 6) return;
-    const candidates = [
-      raw.slice(0, 64),
-      raw.slice(0, 36),
-      raw.split(/[.!?;—–]/)[0].trim().slice(0, 48),
-    ].filter((s) => s && s.length >= 6);
+  function extractNoteBlockCandidates(noteItem, excerptText) {
+    const candidateSet = new Set();
+    const pushCand = (s) => {
+      const clean = String(s || "").replace(/\s+/g, " ").trim();
+      if (clean.length >= 6) candidateSet.add(clean);
+    };
+    const rawInput = String(excerptText || "");
+    const flat = rawInput.replace(/\s+/g, " ").trim();
+    if (noteItem && typeof noteItem.getNote === "function") {
+      try {
+        const rawHtml = String(noteItem.getNote() || "");
+        const blocks = rawHtml
+          .replace(/<!--[\s\S]*?-->/g, "")
+          .replace(/<br\s*\/?>/gi, "\n")
+          .replace(/<\/(?:p|div|li|h[1-6]|blockquote|tr)>/gi, "\n")
+          .replace(/<[^>]+>/g, "")
+          .replace(/&nbsp;/gi, " ")
+          .replace(/&quot;/gi, '"')
+          .replace(/&#39;|&apos;/gi, "'")
+          .replace(/&lt;/gi, "<")
+          .replace(/&gt;/gi, ">")
+          .replace(/&amp;/gi, "&")
+          .split(/\r?\n+/)
+          .map((ln) => ln.replace(/\s+/g, " ").trim())
+          .filter((ln) => ln.length >= 10);
+        const lowFlat = flat.toLowerCase();
+        for (let i = 0; i < blocks.length; i++) {
+          const blk = blocks[i];
+          // Prefer the first non-heading block line that appears inside the card's flattened excerpt
+          if (i > 0 && lowFlat.includes(blk.slice(0, 24).toLowerCase())) {
+            pushCand(blk.slice(0, 64));
+            pushCand(blk.split(/[.!?;—–]/)[0].trim().slice(0, 48));
+            break;
+          }
+        }
+        if (blocks[0]) pushCand(blocks[0].slice(0, 64));
+        if (blocks[1]) pushCand(blocks[1].slice(0, 64));
+      } catch (_) {}
+    }
+    const splitLines = rawInput
+      .split(/\r?\n+/)
+      .map((ln) => ln.replace(/^#+\s+|^[-*>]\s+/, "").replace(/\s+/g, " ").trim())
+      .filter((ln) => ln.length >= 6);
+    if (splitLines[1] && splitLines[1].length >= 10) pushCand(splitLines[1].slice(0, 64));
+    if (splitLines[0]) pushCand(splitLines[0].slice(0, 64));
+    pushCand(flat.slice(0, 64));
+    pushCand(flat.slice(0, 36));
+    pushCand(flat.split(/[.!?;—–]/)[0].trim().slice(0, 48));
+    return Array.from(candidateSet);
+  }
+
+  function highlightExcerptInNoteEditor(editorInstance, excerptText, noteItem) {
+    if (!editorInstance) return;
+    const candidates = extractNoteBlockCandidates(noteItem, excerptText);
     if (!candidates.length) return;
     const attempt = () => {
       try {
@@ -874,7 +996,14 @@
       if (!attempt()) {
         const hostWin = editorInstance._window || (typeof Zotero !== "undefined" && Zotero.getMainWindow && Zotero.getMainWindow());
         if (hostWin && typeof hostWin.setTimeout === "function") {
-          hostWin.setTimeout(attempt, 180);
+          const retryDelays = [120, 320, 650];
+          const runRetry = (idx) => {
+            if (idx >= retryDelays.length) return;
+            hostWin.setTimeout(() => {
+              if (!attempt()) runRetry(idx + 1);
+            }, retryDelays[idx]);
+          };
+          runRetry(0);
         }
       }
     }).catch(() => {});
@@ -998,7 +1127,7 @@
               existingSecondary._window.Zotero_Tabs.select(existingSecondary.tabID, true);
             }
             existingSecondary._window.focus();
-            highlightExcerptInNoteEditor(existingSecondary, excerptText);
+            highlightExcerptInNoteEditor(existingSecondary, excerptText, noteItem);
             return true;
           }
         }
@@ -1029,7 +1158,7 @@
                 const ed = Zotero.Notes && Array.isArray(Zotero.Notes._editorInstances)
                   ? Zotero.Notes._editorInstances.find((r) => r && r.itemID === noteItem.id && r._window === newWin)
                   : null;
-                if (ed) highlightExcerptInNoteEditor(ed, excerptText);
+                if (ed) highlightExcerptInNoteEditor(ed, excerptText, noteItem);
                 if (typeof newWin.focus === "function") newWin.focus();
               })
               .catch(() => {});
@@ -1369,6 +1498,8 @@
     saveWorkspace,
     ingestTriangulatedBlock,
     scrubIrbTextSync,
+    refreshIrbFallbackCache,
+    getIrbStoreError: () => _irbStoreCorruptError,
     saveDraftAsZoteroNote,
     stageInShareKit,
     openDraftInCitationProvenance,
@@ -1383,7 +1514,11 @@
     openZoteroUri,
     hooks: {
       async onStartup() {
-        await refreshIrbFallbackCache();
+        try {
+          await refreshIrbFallbackCache();
+        } catch (e) {
+          try { Zotero.logError(e); } catch (_) {}
+        }
         await registerPrefPane();
         for (const win of Zotero.getMainWindows()) {
           win?.MozXULElement?.insertFTLIfNeeded?.("evidence-loom.ftl");
@@ -1471,6 +1606,8 @@
       },
     },
   };
+
+  publicApi.api = publicApi;
 
   if (typeof module !== "undefined" && module.exports) {
     module.exports = publicApi;
