@@ -25,7 +25,7 @@ async function startup({ id, version, rootURI }, reason) {
     ["locale", "evidence-loom", "en-US", rootURI + "locale/en-US/"],
   ]);
 
-  const verQ = `?v=${encodeURIComponent(version || "1.0.2")}`;
+  const verQ = `?v=${encodeURIComponent(version || "1.0.3")}`;
   const isUriLoadError = (err) => {
     if (!err) return false;
     const name = String(err.name || "");
@@ -87,7 +87,7 @@ async function startup({ id, version, rootURI }, reason) {
     const ctx = {
       rootURI,
       addonID: id,
-      addonVersion: version || "1.0.2",
+      addonVersion: version || "1.0.3",
       LoomCore: loomCoreCtx.module.exports,
       AporiaIrbShieldCore: irbCoreCtx.module.exports,
       AporiaPipelineGuideCore,

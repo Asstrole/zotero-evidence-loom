@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.0.3] - 2026-12-30
+
+- Upgraded shared Zotero 7-11 chart stage engine with inline pan/zoom HUD, full-screen Pop-Out Chart Lightbox (Slate/Paper toggle, .svg & 2x .png export), and Universal Share Kit staging.
+
 ## [1.0.2] - 2026-12-29
 
 - Recessed Avionics header telemetry bezel, OOXML .docx comment extraction fix, Citation Provenance L4 draft handoff, and compact header wrap.
