@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.0.5] - 2026-12-31
+
+- Shared Zotero Dual-Open pop-out cluster parity, 12-workspace L3 Synthesis Matrix Suite Menu integration, and cross-iframe Orb positioning parity.
+
 ## [1.0.4] - 2026-12-30
 
 - Native Slate/Paper Epistemic Readiness gauge Lightbox rendering, itemized 00_Contents.md archive guard, letter/digit/camelCase IRB Shield hardening, and Zotero 7-11 FilePicker Share Kit & Chart Lightbox exports.
