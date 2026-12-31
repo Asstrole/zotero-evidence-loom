@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.0.6] - 2027-01-01
+
+- 100% zero-<select>/<menulist> Zotero Avionics custom selectors across Outline Weaver, Citation Style, Compiler & R&R Rebuttal Studio, 4-Archetype de-pilling, live Dark/Light overlay theme watcher, and 41-module in-suite Component Picker parity.
+
 ## [1.0.5] - 2026-12-31
 
 - Shared Zotero Dual-Open pop-out cluster parity, 12-workspace L3 Synthesis Matrix Suite Menu integration, and cross-iframe Orb positioning parity.

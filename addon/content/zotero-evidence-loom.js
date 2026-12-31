@@ -8,7 +8,7 @@
 
   const PREF_PREFIX = "extensions.zotero.evidence-loom.";
   const PLUGIN_ID = "zotero-evidence-loom";
-  const DEFAULT_VERSION = "1.0.5";
+  const DEFAULT_VERSION = "1.0.6";
   const MENU_CLASS = "zel-injected-menu";
   const WORKSPACE_FILENAME = "aporia-evidence-loom-workspace.json";
   const IRB_LOCAL_FILENAME = "aporia-irb-shield-local-only.json";

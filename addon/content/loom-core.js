@@ -3673,8 +3673,8 @@
     }
 
     if (!layer4Connected && blockers.length === 0) {
-      warnings.push("Layer 4 (Citation Provenance Auditor) is not connected; checked local tct_audit metadata only.");
-      findings.push({ severity: "warn", label: "Layer 4 offline", count: 1, detail: "Install or enable Citation Provenance Auditor for live verbatim verification." });
+      warnings.push("Layer 4 (Citation Provenance) is not connected; checked local tct_audit metadata only.");
+      findings.push({ severity: "warn", label: "Layer 4 offline", count: 1, detail: "Install or enable Citation Provenance for live verbatim verification." });
     }
 
     const status = blockers.length > 0 ? "block" : warnings.length > 0 ? "warn" : "pass";

@@ -29,18 +29,18 @@
     </html:div>
     <html:div class="zel-row">
       <label value="Default citation &amp; bibliography style:"/>
-      <html:select id="zel-pref-style">
-        <html:option value="apa7">APA 7th Edition</html:option>
-        <html:option value="chicago">Chicago Author-Date</html:option>
-        <html:option value="mla9">MLA 9th Edition</html:option>
-        <html:option value="ieee">IEEE Numbered</html:option>
-      </html:select>
+      <html:div id="zel-pref-style" class="aa-zavio-slot"
+                data-aa-pref="extensions.zotero.evidence-loom.citationStyle"
+                data-aa-heading="Default Citation &amp; Bibliography Style"
+                data-aa-options="apa7::APA 7th Edition||chicago::Chicago Author-Date||mla9::MLA 9th Edition||ieee::IEEE Numbered"></html:div>
     </html:div>
     <html:div class="zel-row">
-      <html:label><html:input id="zel-pref-zot-fields" type="checkbox"/> Embed live Zotero Word plugin fields (<html:code>ADDIN ZOTERO_ITEM CSL_CITATION</html:code>) in <html:code>.docx</html:code> exports</html:label>
+      <html:div id="zel-pref-zot-fields-slot"></html:div>
+      <html:span class="zel-rocker-desc">Embed live Zotero Word plugin fields (<html:code>ADDIN ZOTERO_ITEM CSL_CITATION</html:code>) in <html:code>.docx</html:code> exports</html:span>
     </html:div>
     <html:div class="zel-row">
-      <html:label><html:input id="zel-pref-comments" type="checkbox"/> Include inline annotations &amp; gate summary as Word margin comments (<html:code>word/comments.xml</html:code>)</html:label>
+      <html:div id="zel-pref-comments-slot"></html:div>
+      <html:span class="zel-rocker-desc">Include inline annotations &amp; gate summary as Word margin comments (<html:code>word/comments.xml</html:code>)</html:span>
     </html:div>
   </groupbox>
 
@@ -53,7 +53,8 @@
       <html:input id="zel-pref-note-tag" type="text" style="width: 14em;"/>
     </html:div>
     <html:div class="zel-row">
-      <html:label><html:input id="zel-pref-consolidate" type="checkbox"/> Consolidate context-menu items under <html:strong>Aporia Atelier Suite</html:strong> when Taxonomy Triage is active</html:label>
+      <html:div id="zel-pref-consolidate-slot"></html:div>
+      <html:span class="zel-rocker-desc">Consolidate context-menu items under <html:strong>Aporia Atelier Suite</html:strong> when Taxonomy Triage is active</html:span>
     </html:div>
   </groupbox>
 </vbox>

@@ -48,13 +48,13 @@ function loadBootstrapHarness({ loadSubScriptImpl, reason = 5 }) {
   };
   vm.runInNewContext(src, ctx);
   return {
-    run: () => ctx.startup({ id: "zotero-evidence-loom@asstrole", version: "1.0.5", rootURI: "jar:file:///zel.xpi!/" }, reason),
+    run: () => ctx.startup({ id: "zotero-evidence-loom@asstrole", version: "1.0.6", rootURI: "jar:file:///zel.xpi!/" }, reason),
     getDestructCount: () => destructCount,
   };
 }
 
 test("DEFAULT_VERSION matches addon/manifest.json (1.0.1) and Zotero 7-11 range", () => {
-  assert.equal(adapter.DEFAULT_VERSION, "1.0.5");
+  assert.equal(adapter.DEFAULT_VERSION, "1.0.6");
   assert.equal(adapter.DEFAULT_VERSION, manifest.version);
   assert.equal(manifest.applications.zotero.id, "zotero-evidence-loom@asstrole");
   assert.equal(manifest.applications.zotero.strict_min_version, "6.999");
@@ -265,4 +265,28 @@ test("B5-S1-F03, B5-S1-F05 & B5-S1-F06: Evidence Loom fail-closed IRB JSON guard
   } finally {
     globalThis.Zotero = prevZotero;
   }
+});
+
+test("B9-W3-M08..M14: Evidence Loom Zotero Avionics selects, rockers, semicircular gauge, split resizer, and theme watcher", () => {
+  const winSrc = fs.readFileSync(path.join(__dirname, "../addon/content/loom-window.js"), "utf8");
+  const prefXhtml = fs.readFileSync(path.join(__dirname, "../addon/content/preferences.xhtml"), "utf8");
+  const prefJs = fs.readFileSync(path.join(__dirname, "../addon/content/preferences.js"), "utf8");
+  const css = fs.readFileSync(path.join(__dirname, "../addon/content/loom-window.css"), "utf8");
+
+  assert.ok(!/el\(doc,\s*"select"/i.test(winSrc), "loom-window.js must have 0 raw <select> elements");
+  assert.ok(!/<(?:html:)?select\b/i.test(prefXhtml), "preferences.xhtml must have 0 <select> elements");
+  assert.ok(!/<menulist\b/i.test(prefXhtml), "preferences.xhtml must have 0 <menulist> elements");
+  assert.ok(!/type="checkbox"/i.test(prefXhtml), "preferences.xhtml must replace raw checkboxes with Avionics rockers");
+  assert.match(prefXhtml, /class="aa-zavio-slot"/);
+  assert.match(prefJs, /createZoteroAvionicsRocker/);
+  assert.match(winSrc, /createZoteroAvionicsSelect/);
+  assert.match(winSrc, /createZoteroAvionicsRocker/);
+  assert.match(winSrc, /renderZoteroSemicircularGaugeSvg/);
+  assert.match(winSrc, /bindZoteroShareKitToggle/);
+  assert.match(winSrc, /bindZoteroThemeWatcher\(document,\s*applyTheme/);
+  assert.ok(!winSrc.includes("const themeBtn ="), "manual Light/Dark themeBtn must be retired");
+  assert.match(winSrc, /zel-split-resizer/);
+  assert.match(css, /\.zel-split-resizer\b/);
+  assert.match(css, /\.zel-annunciator-lamp\b/);
+  assert.equal(adapter.getSuiteCompanions().length, 8);
 });
