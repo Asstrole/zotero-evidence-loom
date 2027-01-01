@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Evidence Loom",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "description": "Visual manuscript outliner, Auto-Weave evidence matrix, Epistemic Readiness & N_eff diversity meters, zero-CLI pure-JS Word .docx / LaTeX / Quarto / Typst compiler with live Zotero citation fields, Pre-Submission Gate, and R&R Rebuttal Studio for Zotero 7–11.",
   "homepage_url": "https://github.com/Asstrole/zotero-evidence-loom",
   "author": "Asstrole",

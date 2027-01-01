@@ -11,11 +11,11 @@
 <img src="docs/layer-badge.svg" height="26" alt="L3.5 · DRAFTING">
 
 <p><strong>Layer 3.5 · Manuscript Drafting &amp; Compiler Suite Plugin for Aporia Atelier</strong><br>
-<sub>Zotero 7–11 · <code>v1.0.0</code> · Local-First · Verbatim-Grounded · Companion: <a href="https://github.com/Asstrole/obsidian-evidence-loom">Obsidian Edition</a></sub></p>
+<sub>Zotero 7–11 · <code>v1.0.7</code> · Local-First · Verbatim-Grounded · Companion: <a href="https://github.com/Asstrole/obsidian-evidence-loom">Obsidian Edition</a></sub></p>
 
 <p><sub><a href="https://github.com/Asstrole/obsidian-taxonomy-zotero-sync">L0 · Zotero Desk</a> · <a href="https://github.com/Asstrole/zotero-library-sentinel">L0 · Sentinel</a> · <a href="https://github.com/Asstrole/zotero-taxonomy-notetaker">L1 · Note-Taker</a> · <a href="https://github.com/Asstrole/zotero-qualitative-studio">L1.5 · Qualitative</a> · <a href="https://github.com/Asstrole/zotero-taxonomy-triage">L2 · Triage</a> · <a href="https://github.com/Asstrole/zotero-taxonomy-constellation">L3 · Constellation</a> · <strong>L3.5 · Loom</strong> · <a href="https://github.com/Asstrole/zotero-citation-provenance">L4 · Provenance</a> · <a href="https://github.com/Asstrole/zotero-atelier-organon">L5 · Organon</a> · <a href="https://github.com/Asstrole/obsidian-vault-fleet-sync">Fleet Sync</a> · <a href="https://github.com/Asstrole/aporia-atelier-mcp">MCP</a></sub></p>
 
-<p><sub><strong>Jump to:</strong> <a href="#key-capabilities">Features</a> · <a href="#60-second-quick-start">60s Demo &amp; Quick Start</a> · <a href="#zotero-only-vs-hybrid-zotero--obsidian">Zotero vs. Hybrid</a> · <a href="#privacy--network-disclosure">Privacy &amp; Security</a> · <a href="TESTING.md">Testing &amp; Status</a> · <a href="#citing-in-academic-work-apa-7th--bibtex">Cite (APA 7)</a> · <a href="CHANGELOG.md">Changelog</a></sub></p>
+<p><sub><strong>Jump to:</strong> <a href="#whats-new-in-v107">What's New</a> · <a href="#key-capabilities">Features</a> · <a href="#60-second-quick-start">60s Demo &amp; Quick Start</a> · <a href="#zotero-only-vs-hybrid-zotero--obsidian">Zotero vs. Hybrid</a> · <a href="#privacy--network-disclosure">Privacy &amp; Security</a> · <a href="TESTING.md">Testing &amp; Status</a> · <a href="#citing-in-academic-work-apa-7th--bibtex">Cite (APA 7)</a> · <a href="CHANGELOG.md">Changelog</a></sub></p>
 
 </div>
 
@@ -35,6 +35,11 @@
 **Layer 3.5 of the Aporia Atelier Suite**: bring **Manuscript Weaving, Epistemic Readiness Metering, Zero-CLI 5-Format Compilation, Pre-Submission Provenance Gating, and R&R Point-by-Point Rebuttal Studio** natively inside **Zotero 7–11** with zero Pandoc or external CLI dependencies.
 
 Shares byte-identical pure-JS engines (`loom-core.js`, `irb-shield-core.js`) with [`obsidian-evidence-loom`](https://github.com/Asstrole/obsidian-evidence-loom) (`cmp -s` verified).
+
+### What's New in v1.0.7
+
+- **`100%` Zero-`<select>`/`<menulist>` Zotero Avionics Selectors, Live Dark ↔ Light Theme Watcher & 4-Archetype De-Pilling:** Replaced all native `<select>`/`<menulist>` dropdowns across Outline Weaver, Citation Style, Compiler, and R&R Rebuttal Studio with Dark/Light Zotero Avionics selectors, bound live Dark/Light overlay theme watching, and upgraded controls to `5.5px` tactile buttons, `4.5px` recessed LCD telemetry chips, and `[● Label | ON/OFF]` LED rockers.
+- **Dual-Open Pop-Out Parity, Hardened IRB Scrubbing, Atomic `.tmp`/`.bak` Atelier Cart & Upgraded `[?]` Studio Guides:** Synced `[NOTE | ⧉]` + `[JUMP PDF | ⧉]` standalone window pop-out clusters, hardened `irb-shield-core.js` against camelCase & digit-suffixed `@citekey` tokens, added atomic `.tmp`/`.bak` cross-session `[🛒]` Atelier Cart persistence & the `41`-module in-suite Organon Component Picker, and refreshed `[?]` Visual Studio Guides.
 
 ---
 
@@ -80,14 +85,14 @@ Shares byte-identical pure-JS engines (`loom-core.js`, `irb-shield-core.js`) wit
 
 | Layer | Zotero 7–11 Plugin | Obsidian / MCP Companion |
 | :---: | :--- | :--- |
-| **L0** — Library & Hygiene | [zotero-library-sentinel](https://github.com/Asstrole/zotero-library-sentinel) (`v1.3.4`) | [obsidian-taxonomy-zotero-sync](https://github.com/Asstrole/obsidian-taxonomy-zotero-sync) (`v1.18.4`) |
-| **L1** — Coding & Note Highlights | [zotero-taxonomy-notetaker](https://github.com/Asstrole/zotero-taxonomy-notetaker) (`v1.16.4`) | [obsidian-taxonomy-notetaker](https://github.com/Asstrole/obsidian-taxonomy-notetaker) (`v1.16.4`) |
-| **L1.5** — Plain-Markdown & Zotero CAQDAS | [zotero-qualitative-studio](https://github.com/Asstrole/zotero-qualitative-studio) (`v1.0.0`) | [obsidian-qualitative-studio](https://github.com/Asstrole/obsidian-qualitative-studio) (`v1.3.4`) |
-| **L2** — Verbatim Taxonomy Triage & Command Center | [zotero-taxonomy-triage](https://github.com/Asstrole/zotero-taxonomy-triage) (`v1.32.4`) | [obsidian-taxonomy-triage](https://github.com/Asstrole/obsidian-taxonomy-triage) (`v1.33.4`) |
-| **L3** — Cross-Corpus Epistemic Synthesis | [zotero-taxonomy-constellation](https://github.com/Asstrole/zotero-taxonomy-constellation) (`v1.6.4`) | [obsidian-taxonomy-constellation](https://github.com/Asstrole/obsidian-taxonomy-constellation) (`v1.12.4`) |
-| **L3.5** — Manuscript Loom & R&R Studio | **zotero-evidence-loom** (`v1.0.0`, *this repo*) | [obsidian-evidence-loom](https://github.com/Asstrole/obsidian-evidence-loom) (`v1.4.4`) |
-| **L4** — Citation Provenance & Retraction Shield | [zotero-citation-provenance](https://github.com/Asstrole/zotero-citation-provenance) (`v1.1.4`) | [obsidian-citation-provenance](https://github.com/Asstrole/obsidian-citation-provenance) (`v1.7.4`) |
-| **L5** — AI Workbench, Fleet & MCP | [zotero-atelier-organon](https://github.com/Asstrole/zotero-atelier-organon) (`v1.1.4`) | [obsidian-atelier-organon](https://github.com/Asstrole/obsidian-atelier-organon) (`v1.0.6`) · [Vault Fleet Sync](https://github.com/Asstrole/obsidian-vault-fleet-sync) (`v2.0.4`) · [MCP](https://github.com/Asstrole/aporia-atelier-mcp) (`v1.2.0` · 33 tools · 6 resources) |
+| **L0** — Library & Hygiene | [zotero-library-sentinel](https://github.com/Asstrole/zotero-library-sentinel) (`v1.3.14`) | [obsidian-taxonomy-zotero-sync](https://github.com/Asstrole/obsidian-taxonomy-zotero-sync) (`v1.18.14`) |
+| **L1** — Coding & Note Highlights | [zotero-taxonomy-notetaker](https://github.com/Asstrole/zotero-taxonomy-notetaker) (`v1.16.11`) | [obsidian-taxonomy-notetaker](https://github.com/Asstrole/obsidian-taxonomy-notetaker) (`v1.16.11`) |
+| **L1.5** — Plain-Markdown & Zotero CAQDAS | [zotero-qualitative-studio](https://github.com/Asstrole/zotero-qualitative-studio) (`v1.0.7`) | [obsidian-qualitative-studio](https://github.com/Asstrole/obsidian-qualitative-studio) (`v1.3.11`) |
+| **L2** — Verbatim Taxonomy Triage & Command Center | [zotero-taxonomy-triage](https://github.com/Asstrole/zotero-taxonomy-triage) (`v1.32.12`) | [obsidian-taxonomy-triage](https://github.com/Asstrole/obsidian-taxonomy-triage) (`v1.33.11`) |
+| **L3** — Cross-Corpus Epistemic Synthesis | [zotero-taxonomy-constellation](https://github.com/Asstrole/zotero-taxonomy-constellation) (`v1.6.12`) | [obsidian-taxonomy-constellation](https://github.com/Asstrole/obsidian-taxonomy-constellation) (`v1.12.12`) |
+| **L3.5** — Manuscript Loom & R&R Studio | **zotero-evidence-loom** (`v1.0.7`, *this repo*) | [obsidian-evidence-loom](https://github.com/Asstrole/obsidian-evidence-loom) (`v1.4.11`) |
+| **L4** — Citation Provenance & Retraction Shield | [zotero-citation-provenance](https://github.com/Asstrole/zotero-citation-provenance) (`v1.1.12`) | [obsidian-citation-provenance](https://github.com/Asstrole/obsidian-citation-provenance) (`v1.7.11`) |
+| **L5** — AI Workbench, Fleet & MCP | [zotero-atelier-organon](https://github.com/Asstrole/zotero-atelier-organon) (`v1.1.11`) | [obsidian-atelier-organon](https://github.com/Asstrole/obsidian-atelier-organon) (`v1.0.11`) · [Vault Fleet Sync](https://github.com/Asstrole/obsidian-vault-fleet-sync) (`v2.0.11`) · [MCP](https://github.com/Asstrole/aporia-atelier-mcp) (`v1.2.0` · 33 tools · 6 resources) |
 
 ---
 
@@ -96,14 +101,14 @@ Shares byte-identical pure-JS engines (`loom-core.js`, `irb-shield-core.js`) wit
 Machine-readable citation metadata is available in [`CITATION.cff`](CITATION.cff) (used by GitHub's *Cite this repository* sidebar), and offline test scope plus Public Beta limitations are documented in [`TESTING.md`](TESTING.md).
 
 **APA 7th Edition (§10.10 Computer Software):**
-> Aporia Atelier. (2026). *Evidence Loom for Zotero 7–11* (Version 1.0.0) [Computer software]. https://github.com/Asstrole/zotero-evidence-loom
+> Aporia Atelier. (2026). *Evidence Loom for Zotero 7–11* (Version 1.0.7) [Computer software]. https://github.com/Asstrole/zotero-evidence-loom
 
 **BibTeX:**
 ```bibtex
 @software{aporia_atelier_zotero_evidence_loom_2026,
   author  = {{Aporia Atelier}},
   title   = {Evidence Loom for Zotero 7--11},
-  version = {1.0.0},
+  version = {1.0.7},
   year    = {2026},
   url     = {https://github.com/Asstrole/zotero-evidence-loom},
   license = {MIT}
